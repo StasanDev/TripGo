@@ -12,16 +12,21 @@ import (
 
 	"github.com/StasanDev/avitoLabs/internal/config"
 	httptransport "github.com/StasanDev/avitoLabs/internal/http"
-	"github.com/StasanDev/avitoLabs/internal/http/trip/create"
-	"github.com/StasanDev/avitoLabs/internal/http/trip/finish"
-	"github.com/StasanDev/avitoLabs/internal/http/trip/get"
+	positioncreate "github.com/StasanDev/avitoLabs/internal/http/position/create"
+	positionget "github.com/StasanDev/avitoLabs/internal/http/position/get"
+	tripcreate "github.com/StasanDev/avitoLabs/internal/http/trip/create"
+	tripfinish "github.com/StasanDev/avitoLabs/internal/http/trip/finish"
+	tripget "github.com/StasanDev/avitoLabs/internal/http/trip/get"
 	database "github.com/StasanDev/avitoLabs/internal/infra/postgres/pool"
 	"github.com/StasanDev/avitoLabs/internal/infra/postgres/transaction/txmanager"
 	"github.com/StasanDev/avitoLabs/internal/infra/telemetry"
-	repo "github.com/StasanDev/avitoLabs/internal/repository/postgres/trip"
-	createusecase "github.com/StasanDev/avitoLabs/internal/usecase/trip/create"
-	finishusecase "github.com/StasanDev/avitoLabs/internal/usecase/trip/finish"
-	getusecase "github.com/StasanDev/avitoLabs/internal/usecase/trip/get"
+	posrepo "github.com/StasanDev/avitoLabs/internal/repository/postgres/position"
+	triprepo "github.com/StasanDev/avitoLabs/internal/repository/postgres/trip"
+	positioncreateusecase "github.com/StasanDev/avitoLabs/internal/usecase/position/create"
+	positiongetusecase "github.com/StasanDev/avitoLabs/internal/usecase/position/get"
+	createtripusecase "github.com/StasanDev/avitoLabs/internal/usecase/trip/create"
+	finishtripusecase "github.com/StasanDev/avitoLabs/internal/usecase/trip/finish"
+	gettripusecase "github.com/StasanDev/avitoLabs/internal/usecase/trip/get"
 )
 
 type App struct {
@@ -64,21 +69,28 @@ func BuildApp(
 	}
 	logger.Info("connected to db")
 
-	tripRepository := repo.NewTripRepository(pool, cfg.DB.QueryTimeout)
-	tripStatusHistoryRepository := repo.NewTripStatusRepository(pool, cfg.DB.QueryTimeout)
-	idempotencyRepository := repo.NewIdempotencyRepository(pool, cfg.DB.QueryTimeout)
+	tripRepository := triprepo.NewTripRepository(pool, cfg.DB.QueryTimeout, cfg.Position.StaleAfter)
+	tripStatusHistoryRepository := triprepo.NewTripStatusRepository(pool, cfg.DB.QueryTimeout)
+	idempotencyRepository := triprepo.NewIdempotencyRepository(pool, cfg.DB.QueryTimeout)
 	txManager := txmanager.NewTxManager(pool, cfg.DB.QueryTimeout)
-	createService := createusecase.NewService(
+	positionRepository := posrepo.NewPositionRepository(pool, cfg.DB.QueryTimeout)
+
+	createTripService := createtripusecase.NewService(
 		tripRepository, txManager, idempotencyRepository,
 		tripStatusHistoryRepository, cfg.IdempotencyTTL,
 		providers,
 	)
-	getService := getusecase.NewService(tripRepository)
-	finishService := finishusecase.NewService(tripRepository, tripStatusHistoryRepository, txManager, providers)
+	getService := gettripusecase.NewService(tripRepository)
+	finishService := finishtripusecase.NewService(tripRepository, tripStatusHistoryRepository, txManager, providers)
+
+	getListPositionService := positiongetusecase.NewService(positionRepository, tripRepository)
+	createPositionService := positioncreateusecase.NewService(positionRepository, tripRepository, txManager)
 	httpHandler := httptransport.NewHandler(
-		create.NewHandler(createService, logger),
-		get.NewHandler(getService, logger),
-		finish.NewHandler(finishService, logger),
+		tripcreate.NewHandler(createTripService, logger),
+		tripget.NewHandler(getService, logger),
+		tripfinish.NewHandler(finishService, logger),
+		positioncreate.NewHandler(createPositionService, logger),
+		positionget.NewHandler(getListPositionService, logger),
 		pool,
 		cfg.DB.QueryTimeout,
 		logger,

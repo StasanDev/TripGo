@@ -29,12 +29,16 @@ export OTEL_RESOURCE_ATTRIBUTES
 export OTEL_TRACES_SAMPLER
 export OTEL_METRIC_EXPORT_INTERVAL
 export OTEL_METRIC_EXPORT_TIMEOUT
+export POSITION_CHECK_INTERVAL
+export POSITION_STALE_AFTER
+export POSITION_WORKERS
+export POSITION_QUEUE_SIZE
 
 GOOSE_DRIVER = postgres
 MIGRATIONS_DIR = migrations
 OPENAPI_SPEC = contracts/openapi/trip-service.openapi.yaml
 OPENAPI_OUTPUT = internal/generated/api.gen.go
-OPENAPI_OPERATIONS = createTrip,getTrip,finishTrip,health,ready
+OPENAPI_OPERATIONS = createTrip,getTrip,finishTrip,health,ready,createTripPosition,listTripPositions
 COVERAGE_FILE = coverage.out
 COVERAGE_PACKAGES = ./internal/domain/... ./internal/usecase/...
 INTEGRATION_PACKAGES = ./internal/repository/postgres/...

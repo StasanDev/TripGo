@@ -8,12 +8,13 @@ import (
 )
 
 type Config struct {
-	LogLevel        string        `env:"LOG_LEVEL" env-required:"true"`
-	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" env-required:"true"`
-	IdempotencyTTL  time.Duration `env:"IDEMPOTENCY_TTL" env-default:"24h"`
-	Http            HttpConfig    `env-prefix:"HTTP_"`
-	DB              DBConfig      `env-prefix:"DATABASE_"`
-	OTel            OTelConfig    `env-prefix:"OTEL_"`
+	LogLevel        string         `env:"LOG_LEVEL" env-required:"true"`
+	ShutdownTimeout time.Duration  `env:"SHUTDOWN_TIMEOUT" env-required:"true"`
+	IdempotencyTTL  time.Duration  `env:"IDEMPOTENCY_TTL" env-default:"24h"`
+	Http            HttpConfig     `env-prefix:"HTTP_"`
+	DB              DBConfig       `env-prefix:"DATABASE_"`
+	OTel            OTelConfig     `env-prefix:"OTEL_"`
+	Position        PositionConfig `env-prefix:"POSITION_"`
 }
 
 type HttpConfig struct {
@@ -39,6 +40,13 @@ type OTelConfig struct {
 	ExporterProtocol   string `env:"EXPORTER_OTLP_PROTOCOL" env-required:"true"`
 	ResourceAttributes string `env:"RESOURCE_ATTRIBUTES" env-required:"true"`
 	TracesSampler      string `env:"TRACES_SAMPLER" env-required:"true"`
+}
+
+type PositionConfig struct {
+	CheckInterval time.Duration `env:"CHECK_INTERVAL" env-required:"true"`
+	StaleAfter    time.Duration `env:"STALE_AFTER" env-required:"true"`
+	Workers       int           `env:"WORKERS" env-required:"true"`
+	QueueSize     int           `env:"QUEUE_SIZE" env-required:"true"`
 }
 
 func LoadConfig() (*Config, error) {

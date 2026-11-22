@@ -28,8 +28,8 @@ func (s *RepositorySuite) SetupSuite() {
 	s.infra = testkit.Start(s.T())
 
 	timeout := 3 * time.Second
-
-	s.tripRepo = repository.NewTripRepository(s.infra.Pool, timeout)
+	positionStaleAfter := 60 * time.Second
+	s.tripRepo = repository.NewTripRepository(s.infra.Pool, timeout, positionStaleAfter)
 	s.tripStatusHistoryRepository = repository.NewTripStatusRepository(s.infra.Pool, timeout)
 	s.idempotencyRepository = repository.NewIdempotencyRepository(s.infra.Pool, timeout)
 }

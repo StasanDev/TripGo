@@ -31,11 +31,6 @@ type Trip struct {
 	FinishedAt *time.Time
 }
 
-type Coordinates struct {
-	Latitude  float64
-	Longitude float64
-}
-
 func NewTrip(input TripInput, id uuid.UUID, startedAt time.Time) (Trip, error) {
 	if err := input.Validate(); err != nil {
 		return Trip{}, err

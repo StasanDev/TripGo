@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/StasanDev/avitoLabs/internal/domain/trip"
+	repository "github.com/StasanDev/avitoLabs/internal/repository/postgres"
 )
 
 const idempotencyKeysTable = "trip_idempotency_keys"
@@ -55,7 +56,7 @@ func (r *IdempotencyRepository) ReserveOrGet(
 	}
 
 	var reservedRecord trip.IdempotencyRecord
-	err = executor(ctx, r.pool).QueryRow(ctx, reserveQuery, reserveArgs...).Scan(
+	err = repository.Executor(ctx, r.pool).QueryRow(ctx, reserveQuery, reserveArgs...).Scan(
 		&reservedRecord.Key, &reservedRecord.TripID,
 		&reservedRecord.RequestHash, &reservedRecord.ExpiresAt,
 	)
@@ -77,7 +78,7 @@ func (r *IdempotencyRepository) ReserveOrGet(
 	}
 
 	var existing trip.IdempotencyRecord
-	if err := executor(ctx, r.pool).QueryRow(ctx, getQuery, getArgs...).Scan(
+	if err := repository.Executor(ctx, r.pool).QueryRow(ctx, getQuery, getArgs...).Scan(
 		&existing.Key,
 		&existing.TripID,
 		&existing.RequestHash,

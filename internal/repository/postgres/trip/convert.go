@@ -19,3 +19,15 @@ func scanTrip(row pgx.Row) (trip.Trip, error) {
 	}
 	return tripOut, nil
 }
+
+func scanTripList(rows pgx.Rows) ([]trip.Trip, error) {
+	list := make([]trip.Trip, 0)
+	for rows.Next() {
+		trip, err := scanTrip(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, trip)
+	}
+	return list, rows.Err()
+}

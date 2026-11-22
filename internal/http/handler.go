@@ -7,33 +7,42 @@ import (
 	"time"
 
 	api "github.com/StasanDev/avitoLabs/internal/generated"
+	positioncreate "github.com/StasanDev/avitoLabs/internal/http/position/create"
+	positionget "github.com/StasanDev/avitoLabs/internal/http/position/get"
 	"github.com/StasanDev/avitoLabs/internal/http/response"
-	"github.com/StasanDev/avitoLabs/internal/http/trip/create"
-	"github.com/StasanDev/avitoLabs/internal/http/trip/finish"
-	"github.com/StasanDev/avitoLabs/internal/http/trip/get"
+	tripcreate "github.com/StasanDev/avitoLabs/internal/http/trip/create"
+	tripfinish "github.com/StasanDev/avitoLabs/internal/http/trip/finish"
+	tripget "github.com/StasanDev/avitoLabs/internal/http/trip/get"
 )
 
 type Handler struct {
-	create           *create.Handler
-	get              *get.Handler
-	finish           *finish.Handler
+	tripCreate     *tripcreate.Handler
+	tripGet        *tripget.Handler
+	tripFinish     *tripfinish.Handler
+	positionCreate *positioncreate.Handler
+	positionGet    *positionget.Handler
+
 	pinger           pinger
 	readinessTimeout time.Duration
 	logger           *slog.Logger
 }
 
 func NewHandler(
-	createHandler *create.Handler,
-	getHandler *get.Handler,
-	finishHandler *finish.Handler,
+	tripCreateHandler *tripcreate.Handler,
+	tripGetHandler *tripget.Handler,
+	tripFinishHandler *tripfinish.Handler,
+	positionCreateHandler *positioncreate.Handler,
+	positionGetHandler *positionget.Handler,
 	pinger pinger,
 	readinessTimeout time.Duration,
 	logger *slog.Logger,
 ) *Handler {
 	return &Handler{
-		create:           createHandler,
-		get:              getHandler,
-		finish:           finishHandler,
+		tripCreate:       tripCreateHandler,
+		tripGet:          tripGetHandler,
+		tripFinish:       tripFinishHandler,
+		positionCreate:   positionCreateHandler,
+		positionGet:      positionGetHandler,
 		pinger:           pinger,
 		readinessTimeout: readinessTimeout,
 		logger:           logger,
@@ -41,15 +50,23 @@ func NewHandler(
 }
 
 func (h *Handler) CreateTrip(w http.ResponseWriter, r *http.Request, params api.CreateTripParams) {
-	h.create.CreateTrip(w, r, params)
+	h.tripCreate.CreateTrip(w, r, params)
 }
 
 func (h *Handler) GetTrip(w http.ResponseWriter, r *http.Request, id api.TripId) {
-	h.get.GetTrip(w, r, id)
+	h.tripGet.GetTrip(w, r, id)
 }
 
 func (h *Handler) FinishTrip(w http.ResponseWriter, r *http.Request, id api.TripId) {
-	h.finish.FinishTrip(w, r, id)
+	h.tripFinish.FinishTrip(w, r, id)
+}
+
+func (h *Handler) CreateTripPosition(w http.ResponseWriter, r *http.Request, id api.TripId) {
+	h.positionCreate.Create(w, r, id)
+}
+
+func (h *Handler) ListTripPositions(w http.ResponseWriter, r *http.Request, id api.TripId) {
+	h.positionGet.Get(w, r, id)
 }
 
 func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
