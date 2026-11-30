@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/StasanDev/avitoLabs/internal/domain/trip"
+	"github.com/StasanDev/avitoLabs/internal/model"
 	repository "github.com/StasanDev/avitoLabs/internal/repository/postgres"
 )
 
@@ -158,12 +159,14 @@ func (r *TripRepository) UpdateLastPositionAt(ctx context.Context, tripID uuid.U
 	return nil
 }
 
-func (r *TripRepository) ListStaleTrips(ctx context.Context) ([]trip.Trip, error) {
+func (r *TripRepository) ListStaleTrips(ctx context.Context) ([]model.StaleTrip, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.queryTimeout)
 	defer cancel()
 
 	lastActivity := "COALESCE(last_position_at, started_at)"
-	query, args, err := sq.Select(queryTripCols...).From(tripsTable).
+	query, args, err := sq.
+		Select("id", "driver_id", lastActivity+" AS last_activity_at").
+		From(tripsTable).
 		Where("status = 'active'").
 		Where(lastActivity+" < now() - (?::double precision * INTERVAL '1 second')", r.positionStaleAfter.Seconds()).
 		OrderBy(lastActivity + " ASC").
@@ -178,7 +181,7 @@ func (r *TripRepository) ListStaleTrips(ctx context.Context) ([]trip.Trip, error
 	}
 	defer rows.Close()
 
-	list, err := scanTripList(rows)
+	list, err := scanStaleTripList(rows)
 	if err != nil {
 		return nil, fmt.Errorf("failed to scan list stale trip: %w", err)
 	}
