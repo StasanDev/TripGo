@@ -13,6 +13,7 @@ import (
 
 type Pool struct {
 	workersCount  int
+	scanBatchSize int
 	queue         *queue
 	repo          staleTripLister
 	service       pushService
@@ -29,21 +30,21 @@ type Pool struct {
 
 func NewPool(
 	logger *slog.Logger,
-	workersCount int,
-	queueCapasity int,
+	workersCount, queueCapacity, scanBatchSize int,
 	repo staleTripLister,
 	service pushService,
 	metrics positionRecorder,
 	tracer trace.Tracer,
 ) *Pool {
 	return &Pool{
-		workersCount: workersCount,
-		queue:        newQueue(queueCapasity),
-		repo:         repo,
-		service:      service,
-		logger:       logger,
-		metrics:      metrics,
-		tracer:       tracer,
+		workersCount:  workersCount,
+		scanBatchSize: scanBatchSize,
+		queue:         newQueue(queueCapacity),
+		repo:          repo,
+		service:       service,
+		logger:        logger,
+		metrics:       metrics,
+		tracer:        tracer,
 	}
 }
 
@@ -73,6 +74,7 @@ func (p *Pool) Start(ctx context.Context, ticker <-chan time.Time) {
 	workersCtx, workersCancel := context.WithCancel(ctx)
 	p.workersCancel = workersCancel
 	p.workersDone = make(chan struct{})
+	stopQueueClose := context.AfterFunc(workersCtx, p.queue.close)
 
 	var wg sync.WaitGroup
 	for range p.workersCount {
@@ -83,6 +85,7 @@ func (p *Pool) Start(ctx context.Context, ticker <-chan time.Time) {
 
 	go func() {
 		defer close(p.workersDone)
+		defer stopQueueClose()
 		wg.Wait()
 	}()
 }

@@ -15,6 +15,7 @@ type PositionMetrics struct {
 	meter         metric.Meter
 	saved         metric.Int64Counter
 	staleChecks   metric.Int64Counter
+	staleRowsRead metric.Int64Histogram
 	requests      metric.Int64Counter
 	duration      metric.Float64Histogram
 	queueSize     metric.Int64ObservableGauge
@@ -32,6 +33,10 @@ func NewPositionMetrics(provider metric.MeterProvider) (*PositionMetrics, error)
 	m.staleChecks, err = m.meter.Int64Counter("tripgo.stale_checks", metric.WithUnit("{trip}"))
 	if err != nil {
 		return nil, fmt.Errorf("create stale checks counter: %w", err)
+	}
+	m.staleRowsRead, err = m.meter.Int64Histogram("tripgo.stale_checks.rows_read", metric.WithUnit("{row}"))
+	if err != nil {
+		return nil, fmt.Errorf("create stale rows read histogram: %w", err)
 	}
 	m.requests, err = m.meter.Int64Counter("tripgo.position_requests", metric.WithUnit("{request}"))
 	if err != nil {
@@ -76,6 +81,10 @@ func (m *PositionMetrics) PositionSaved(ctx context.Context) {
 
 func (m *PositionMetrics) RecordStaleCheck(ctx context.Context, result string) {
 	m.staleChecks.Add(ctx, 1, metric.WithAttributes(positionResultKey.String(result)))
+}
+
+func (m *PositionMetrics) RecordStaleRowsRead(ctx context.Context, rows int64) {
+	m.staleRowsRead.Record(ctx, rows)
 }
 
 func (m *PositionMetrics) RecordPositionRequest(ctx context.Context, duration time.Duration, err error) {

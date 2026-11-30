@@ -24,6 +24,7 @@ const (
 	envPositionStaleAfter      = "POSITION_STALE_AFTER"
 	envPositionWorkers         = "POSITION_WORKERS"
 	envPositionQueueSize       = "POSITION_QUEUE_SIZE"
+	envPositionScanBatchSize   = "POSITION_SCAN_BATCH_SIZE"
 	envPushHTTPURL             = "PUSH_HTTP_URL"
 	envPushRequestTimeout      = "PUSH_REQUEST_TIMEOUT" // #nosec G101 -- environment variable name, not a credential.
 )

@@ -159,18 +159,26 @@ func (r *TripRepository) UpdateLastPositionAt(ctx context.Context, tripID uuid.U
 	return nil
 }
 
-func (r *TripRepository) ListStaleTrips(ctx context.Context) ([]model.StaleTrip, error) {
+func (r *TripRepository) ListStaleTrips(ctx context.Context, after *model.StaleTripCursor, limit int) ([]model.StaleTrip, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("stale trip batch size must be positive: %d", limit)
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, r.queryTimeout)
 	defer cancel()
 
 	lastActivity := "COALESCE(last_position_at, started_at)"
-	query, args, err := sq.
+	batch := sq.
 		Select("id", "driver_id", lastActivity+" AS last_activity_at").
 		From(tripsTable).
 		Where("status = 'active'").
 		Where(lastActivity+" < now() - (?::double precision * INTERVAL '1 second')", r.positionStaleAfter.Seconds()).
-		OrderBy(lastActivity + " ASC").
-		PlaceholderFormat(sq.Dollar).ToSql()
+		OrderBy(lastActivity+" ASC", "id ASC").
+		Limit(uint64(limit))
+	if after != nil {
+		batch = batch.Where("("+lastActivity+", id) > (?, ?)", after.LastActivityAt, after.TripID)
+	}
+	query, args, err := batch.PlaceholderFormat(sq.Dollar).ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("build list stale trip: %w", err)
 	}

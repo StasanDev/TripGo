@@ -53,6 +53,7 @@ func (c PositionConfig) validate() error {
 		validatePositiveDuration(envPositionStaleAfter, c.StaleAfter),
 		validatePositiveInt(envPositionWorkers, c.Workers),
 		validatePositiveInt(envPositionQueueSize, c.QueueSize),
+		validatePositiveInt(envPositionScanBatchSize, c.ScanBatchSize),
 	)
 }
 

@@ -48,6 +48,7 @@ type PositionConfig struct {
 	StaleAfter    time.Duration `env:"STALE_AFTER" env-default:"60s"`
 	Workers       int           `env:"WORKERS" env-default:"4"`
 	QueueSize     int           `env:"QUEUE_SIZE" env-default:"100"`
+	ScanBatchSize int           `env:"SCAN_BATCH_SIZE" env-default:"100"`
 }
 
 type PushConfig struct {

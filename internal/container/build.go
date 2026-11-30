@@ -87,6 +87,7 @@ func BuildApp(
 		logger,
 		cfg.Position.Workers,
 		cfg.Position.QueueSize,
+		cfg.Position.ScanBatchSize,
 		tripRepository,
 		pushClient,
 		positionMetrics,
