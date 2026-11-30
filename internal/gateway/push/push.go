@@ -10,6 +10,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -19,20 +23,27 @@ const (
 type Client struct {
 	baseURL    string
 	httpClient *http.Client
+	transport  *http.Transport
 }
 
-func NewClient(baseURL string, requestTimeout time.Duration) *Client {
+func NewClient(baseURL string, requestTimeout time.Duration, tracerProvider trace.TracerProvider) *Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
 	return &Client{
-		baseURL: baseURL,
+		baseURL:   baseURL,
+		transport: transport,
 		httpClient: &http.Client{
-			Timeout:   requestTimeout,
-			Transport: http.DefaultTransport.(*http.Transport).Clone(),
+			Timeout: requestTimeout,
+			Transport: otelhttp.NewTransport(transport,
+				otelhttp.WithTracerProvider(tracerProvider),
+				otelhttp.WithMeterProvider(noop.NewMeterProvider()),
+				otelhttp.WithPropagators(propagation.TraceContext{}),
+			),
 		},
 	}
 }
 
 func (c *Client) CloseIdleConnections() {
-	c.httpClient.CloseIdleConnections()
+	c.transport.CloseIdleConnections()
 }
 
 func (c *Client) RequestPosition(ctx context.Context, tripID, driverID uuid.UUID) error {

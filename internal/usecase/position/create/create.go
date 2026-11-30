@@ -4,8 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/StasanDev/avitoLabs/internal/domain/trip"
 	"github.com/google/uuid"
+
+	"github.com/StasanDev/avitoLabs/internal/domain/trip"
 )
 
 func (s *Service) Create(ctx context.Context, tripId uuid.UUID, input trip.TripPositionInput) (trip.TripPosition, error) {
@@ -29,5 +30,9 @@ func (s *Service) Create(ctx context.Context, tripId uuid.UUID, input trip.TripP
 	if err != nil {
 		return trip.TripPosition{}, err
 	}
+	if s.pendingRequests.Cancel(tripId) {
+		s.metrics.PositionRequestCancelled(ctx)
+	}
+	s.metrics.PositionSaved(ctx)
 	return posOut, nil
 }

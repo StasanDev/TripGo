@@ -15,6 +15,7 @@ type Config struct {
 	DB              DBConfig       `env-prefix:"DATABASE_"`
 	OTel            OTelConfig     `env-prefix:"OTEL_"`
 	Position        PositionConfig `env-prefix:"POSITION_"`
+	Push            PushConfig     `env-prefix:"PUSH_"`
 }
 
 type HttpConfig struct {
@@ -43,10 +44,15 @@ type OTelConfig struct {
 }
 
 type PositionConfig struct {
-	CheckInterval time.Duration `env:"CHECK_INTERVAL" env-required:"true"`
-	StaleAfter    time.Duration `env:"STALE_AFTER" env-required:"true"`
-	Workers       int           `env:"WORKERS" env-required:"true"`
-	QueueSize     int           `env:"QUEUE_SIZE" env-required:"true"`
+	CheckInterval time.Duration `env:"CHECK_INTERVAL" env-default:"30s"`
+	StaleAfter    time.Duration `env:"STALE_AFTER" env-default:"60s"`
+	Workers       int           `env:"WORKERS" env-default:"4"`
+	QueueSize     int           `env:"QUEUE_SIZE" env-default:"100"`
+}
+
+type PushConfig struct {
+	HttpUrl        string        `env:"HTTP_URL"` // env-required true убрал ради понятной ошибки из validate
+	RequestTimeout time.Duration `env:"REQUEST_TIMEOUT" env-default:"1s"`
 }
 
 func LoadConfig() (*Config, error) {
