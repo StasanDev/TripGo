@@ -26,5 +26,3 @@ func (h *taskHeap) Pop() any {
 	*h = items[:last]
 	return item
 }
-
-

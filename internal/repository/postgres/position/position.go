@@ -7,10 +7,11 @@ import (
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
-	"github.com/StasanDev/avitoLabs/internal/domain/trip"
-	repository "github.com/StasanDev/avitoLabs/internal/repository/postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/StasanDev/avitoLabs/internal/domain/trip"
+	repository "github.com/StasanDev/avitoLabs/internal/repository/postgres"
 )
 
 var queryPosCols = []string{

@@ -27,7 +27,7 @@ func (a *App) Shutdown(ctx context.Context) error {
 		a.pool.Close()
 		close(dbClosed)
 	}()
-	
+
 	select {
 	case <-dbClosed:
 	case <-ctx.Done():

@@ -72,6 +72,7 @@ func (r *TripRepository) CreateTrip(ctx context.Context, tripInp trip.Trip) erro
 	return nil
 }
 
+//nolint:unparam // Юзкейсы используют возвращённую поездку через интерфейсы репозитория.
 func (r *TripRepository) GetTrip(ctx context.Context, id uuid.UUID) (trip.Trip, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.queryTimeout)
 	defer cancel()
