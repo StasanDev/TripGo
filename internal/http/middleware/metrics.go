@@ -15,6 +15,7 @@ import (
 const meterName = "github.com/StasanDev/avitoLabs/internal/http/middleware"
 
 var bucketBoundaries = []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10}
+
 type httpMetrics struct {
 	routes          chi.Routes
 	requestDuration metric.Float64Histogram

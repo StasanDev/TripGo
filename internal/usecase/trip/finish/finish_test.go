@@ -20,13 +20,23 @@ type finishTestDependencies struct {
 	historyRepository *MocktripStatusHistoryRepository
 	txManager         *MocktxManager
 	service           *finish.Service
+	recorder          *Mockrecorder
 }
 
 func TestFinishTripSuccess(t *testing.T) {
 	deps := newFinishTestDependencies(t)
 	activeTrip := storedActiveTrip(t)
 
-	expectTransaction(deps.txManager)
+	transactionCommitted := false
+	deps.txManager.EXPECT().
+		Do(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(ctx context.Context, fn func(context.Context) error) error {
+			if err := fn(ctx); err != nil {
+				return err
+			}
+			transactionCommitted = true
+			return nil
+		})
 	getCall := deps.tripRepository.EXPECT().
 		GetTrip(gomock.Any(), activeTrip.ID).
 		Return(activeTrip, nil)
@@ -54,7 +64,13 @@ func TestFinishTripSuccess(t *testing.T) {
 			return nil
 		})
 
-	gomock.InOrder(getCall, finishCall, historyCall)
+	recorderCall := deps.recorder.EXPECT().
+		Complete(gomock.Any(), activeTrip.ID).
+		Do(func(_ context.Context, _ uuid.UUID) {
+			assert.True(t, transactionCommitted, "record completion only after transaction commits")
+		})
+
+	gomock.InOrder(getCall, finishCall, historyCall, recorderCall)
 
 	finishedTrip, err := deps.service.FinishTrip(context.Background(), activeTrip.ID)
 
@@ -150,6 +166,7 @@ func newFinishTestDependencies(t *testing.T) *finishTestDependencies {
 	tripRepository := NewMocktripRepository(ctrl)
 	historyRepository := NewMocktripStatusHistoryRepository(ctrl)
 	txManager := NewMocktxManager(ctrl)
+	recorder := NewMockrecorder(ctrl)
 
 	return &finishTestDependencies{
 		tripRepository:    tripRepository,
@@ -159,8 +176,9 @@ func newFinishTestDependencies(t *testing.T) *finishTestDependencies {
 			tripRepository,
 			historyRepository,
 			txManager,
-			nil,
+			recorder,
 		),
+		recorder: recorder,
 	}
 }
 

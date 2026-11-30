@@ -1,6 +1,10 @@
 package trip
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 func (t *TripInput) Validate() error {
 	if t.UserID == uuid.Nil {
@@ -17,6 +21,19 @@ func (t *TripInput) Validate() error {
 	}
 	if t.Price < 0 {
 		return &ValidationError{Field: "price", Reason: "must be greater than or equal to zero"}
+	}
+	return nil
+}
+
+func (p *TripPositionInput) Validate() error {
+	if err := validateCoordinates("coordinates", p.Coordinates); err != nil {
+		return err
+	}
+	if p.RecordedAt.IsZero() {
+		return &ValidationError{Field: "recorded_at", Reason: "must not be empty"}
+	}
+	if p.RecordedAt.After(time.Now().Add(time.Minute)) {
+		return &ValidationError{Field: "recorded_at", Reason: "must not be more than one minute in the future"}
 	}
 	return nil
 }

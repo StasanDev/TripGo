@@ -7,6 +7,12 @@ HTTP_IDLE_TIMEOUT ?= 60s
 IDEMPOTENCY_TTL ?= 24h
 OTEL_METRIC_EXPORT_INTERVAL ?= 60000
 OTEL_METRIC_EXPORT_TIMEOUT ?= 30000
+POSITION_CHECK_INTERVAL ?= 30s
+POSITION_STALE_AFTER ?= 60s
+POSITION_WORKERS ?= 4
+POSITION_QUEUE_SIZE ?= 100
+POSITION_SCAN_BATCH_SIZE ?= 100
+PUSH_REQUEST_TIMEOUT ?= 1s
 
 export HTTP_ADDR
 export HTTP_READ_TIMEOUT
@@ -29,12 +35,19 @@ export OTEL_RESOURCE_ATTRIBUTES
 export OTEL_TRACES_SAMPLER
 export OTEL_METRIC_EXPORT_INTERVAL
 export OTEL_METRIC_EXPORT_TIMEOUT
+export POSITION_CHECK_INTERVAL
+export POSITION_STALE_AFTER
+export POSITION_WORKERS
+export POSITION_QUEUE_SIZE
+export POSITION_SCAN_BATCH_SIZE
+export PUSH_HTTP_URL
+export PUSH_REQUEST_TIMEOUT
 
 GOOSE_DRIVER = postgres
 MIGRATIONS_DIR = migrations
 OPENAPI_SPEC = contracts/openapi/trip-service.openapi.yaml
 OPENAPI_OUTPUT = internal/generated/api.gen.go
-OPENAPI_OPERATIONS = createTrip,getTrip,finishTrip,health,ready
+OPENAPI_OPERATIONS = createTrip,getTrip,finishTrip,health,ready,createTripPosition,listTripPositions
 COVERAGE_FILE = coverage.out
 COVERAGE_PACKAGES = ./internal/domain/... ./internal/usecase/...
 INTEGRATION_PACKAGES = ./internal/repository/postgres/...

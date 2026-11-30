@@ -20,4 +20,11 @@ const (
 	envOtelExporterProtocol    = "OTEL_EXPORTER_OTLP_PROTOCOL"
 	envOtelResourceAttributes  = "OTEL_RESOURCE_ATTRIBUTES"
 	envOtelTracesSampler       = "OTEL_TRACES_SAMPLER"
+	envPositionCheckInterval   = "POSITION_CHECK_INTERVAL"
+	envPositionStaleAfter      = "POSITION_STALE_AFTER"
+	envPositionWorkers         = "POSITION_WORKERS"
+	envPositionQueueSize       = "POSITION_QUEUE_SIZE"
+	envPositionScanBatchSize   = "POSITION_SCAN_BATCH_SIZE"
+	envPushHTTPURL             = "PUSH_HTTP_URL"
+	envPushRequestTimeout      = "PUSH_REQUEST_TIMEOUT" // #nosec G101 -- environment variable name, not a credential.
 )

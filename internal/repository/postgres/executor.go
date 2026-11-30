@@ -8,7 +8,7 @@ import (
 	"github.com/StasanDev/avitoLabs/internal/infra/postgres/transaction/txkey"
 )
 
-func executor(ctx context.Context, pool *pgxpool.Pool) dbtx {
+func Executor(ctx context.Context, pool *pgxpool.Pool) dbtx {
 	if tx, ok := txkey.FromContext(ctx); ok {
 		return tx
 	}
