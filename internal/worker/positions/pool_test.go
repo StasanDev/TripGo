@@ -125,14 +125,40 @@ func TestPoolStopsOnContextCancellation(t *testing.T) {
 func TestPoolContinuesAfterPushError(t *testing.T) {
 	withPool(t, 1, 2, func(t *testing.T, f *poolFixture) {
 		trips := staleTrips(2)
+		pushErr := errors.New("push unavailable")
 		f.expectTrips(trips...)
 		f.expectStaleCheck(queued).Times(2)
 		gomock.InOrder(
-			f.expectPush(trips[0]).Return(errors.New("push unavailable")),
+			f.expectPush(trips[0]).Return(pushErr),
+			f.recorder.EXPECT().RecordPositionRequest(gomock.Any(), gomock.Any(), pushErr),
 			f.expectPush(trips[1]).Return(nil),
 		)
 
 		f.tick()
+	})
+}
+
+func TestPoolContinuesAfterPushPanic(t *testing.T) {
+	withPool(t, 1, 2, func(t *testing.T, f *poolFixture) {
+		trips := staleTrips(2)
+		gomock.InOrder(f.expectTrips(trips...), f.expectTrips(trips[0]))
+		f.expectStaleCheck(queued).Times(3)
+		gomock.InOrder(
+			f.expectPush(trips[0]).DoAndReturn(func(context.Context, uuid.UUID, uuid.UUID) error {
+				panic("push panicked")
+			}),
+			f.recorder.EXPECT().RecordPositionRequest(gomock.Any(), gomock.Any(), gomock.Not(gomock.Nil())),
+			f.expectPush(trips[1]).Return(nil),
+			f.expectPush(trips[0]).Return(nil),
+		)
+
+		f.tick()
+		require.Zero(t, f.pool.ActiveWorkers())
+		require.NotContains(t, f.pool.queue.mapa, trips[0].TripID)
+
+		f.tick()
+		require.Zero(t, f.pool.QueueSize())
+		require.Zero(t, f.pool.ActiveWorkers())
 	})
 }
 
@@ -163,7 +189,7 @@ func withPool(t *testing.T, workers, capacity int, run func(*testing.T, *poolFix
 		fixture.recorder.EXPECT().RecordStaleRowsRead(gomock.Any(), gomock.Any()).Do(func(context.Context, int64) {
 			fixture.completedScans++
 		}).AnyTimes()
-		fixture.recorder.EXPECT().RecordPositionRequest(gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+		fixture.recorder.EXPECT().RecordPositionRequest(gomock.Any(), gomock.Any(), nil).AnyTimes()
 		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 		tracer := noop.NewTracerProvider().Tracer("test")
 		fixture.pool = NewPool(logger, workers, capacity, scanBatchSize, fixture.repo, fixture.push, fixture.recorder, tracer)

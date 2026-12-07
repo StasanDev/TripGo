@@ -2,6 +2,9 @@ package positions
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
+	"runtime/debug"
 	"time"
 
 	"go.opentelemetry.io/otel/codes"
@@ -33,6 +36,26 @@ func (p *Pool) requestPosition(ctx context.Context, item *task) {
 	p.activeWorkers.Add(1)
 	defer p.activeWorkers.Add(-1)
 	started := time.Now()
+
+	defer func() {
+		recovered := recover()
+		if recovered == nil {
+			return
+		}
+
+		err := fmt.Errorf("request position panicked: %v", recovered)
+		p.metrics.RecordPositionRequest(ctx, time.Since(started), err)
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "request position panicked")
+		p.logger.ErrorContext(
+			ctx,
+			"panic recovered",
+			slog.Any("panic", recovered),
+			slog.Any("trip_id", item.TripID),
+			slog.String("stack", string(debug.Stack())),
+		)
+	}()
+
 	err := p.service.RequestPosition(ctx, item.TripID, item.DriverID)
 	p.metrics.RecordPositionRequest(ctx, time.Since(started), err)
 	if err != nil {
