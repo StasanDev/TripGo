@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -14,6 +15,8 @@ func (c *Config) validate() error {
 		validatePositiveDuration(envIdempotencyTTL, c.IdempotencyTTL),
 		c.Http.validate(),
 		c.DB.validate(),
+		c.Position.validate(),
+		c.Push.validate(),
 	)
 }
 
@@ -28,16 +31,6 @@ func (c HttpConfig) validate() error {
 }
 
 func (c DBConfig) validate() error {
-	var maxConnsErr error
-	if c.MaxConns <= 0 {
-		maxConnsErr = fmt.Errorf("%s must be positive", envDatabaseMaxConns)
-	}
-
-	var minConnsErr error
-	if c.MinConns <= 0 {
-		minConnsErr = fmt.Errorf("%s must be positive", envDatabaseMinConns)
-	}
-
 	var connsRangeErr error
 	if c.MaxConns < c.MinConns {
 		connsRangeErr = fmt.Errorf("%s must not exceed %s", envDatabaseMinConns, envDatabaseMaxConns)
@@ -45,13 +38,32 @@ func (c DBConfig) validate() error {
 
 	return errors.Join(
 		validateNonEmptyString(envDatabaseURL, c.Url),
-		maxConnsErr,
-		minConnsErr,
+		validatePositiveInt(envDatabaseMaxConns, int(c.MaxConns)),
+		validatePositiveInt(envDatabaseMinConns, int(c.MinConns)),
 		connsRangeErr,
 		validatePositiveDuration(envDatabaseConnectTimeout, c.ConnectTimeout),
 		validatePositiveDuration(envDatabaseQueryTimeout, c.QueryTimeout),
 		validatePositiveDuration(envDatabaseMaxConnLifetime, c.MaxConnLifetime),
 	)
+}
+
+func (c PositionConfig) validate() error {
+	return errors.Join(
+		validatePositiveDuration(envPositionCheckInterval, c.CheckInterval),
+		validatePositiveDuration(envPositionStaleAfter, c.StaleAfter),
+		validatePositiveInt(envPositionWorkers, c.Workers),
+		validatePositiveInt(envPositionQueueSize, c.QueueSize),
+		validatePositiveInt(envPositionScanBatchSize, c.ScanBatchSize),
+	)
+}
+
+func (c PushConfig) validate() error {
+	var urlErr error
+	endpoint, err := url.Parse(c.HttpUrl)
+	if err != nil || endpoint.Hostname() == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
+		urlErr = fmt.Errorf("%s must be set to an absolute HTTP or HTTPS URL", envPushHTTPURL)
+	}
+	return errors.Join(urlErr, validatePositiveDuration(envPushRequestTimeout, c.RequestTimeout))
 }
 
 func validateLogLevel(value string) error {
@@ -76,5 +88,12 @@ func validatePositiveDuration(name string, value time.Duration) error {
 		return fmt.Errorf("%s must be positive", name)
 	}
 
+	return nil
+}
+
+func validatePositiveInt(name string, value int) error {
+	if value <= 0 {
+		return fmt.Errorf("%s must be positive", name)
+	}
 	return nil
 }

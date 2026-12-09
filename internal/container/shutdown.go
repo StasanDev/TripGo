@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
-
-	"github.com/StasanDev/avitoLabs/internal/infra/telemetry"
 )
 
 func (a *App) Shutdown(ctx context.Context) error {
@@ -14,23 +11,31 @@ func (a *App) Shutdown(ctx context.Context) error {
 
 	if err := a.server.Shutdown(ctx); err != nil {
 		result = errors.Join(result, fmt.Errorf("shutdown HTTP server: %w", err))
+		if closeErr := a.server.Close(); closeErr != nil {
+			result = errors.Join(result, fmt.Errorf("force close HTTP server: %w", closeErr))
+		}
 	}
 
-	a.pool.Close()
+	a.scannerTicker.Stop()
+	if err := a.workerPool.Shutdown(ctx); err != nil {
+		result = errors.Join(result, fmt.Errorf("shutdown worker pool: %w", err))
+	}
+	a.pushClient.CloseIdleConnections()
 
-	return errors.Join(
-		result,
-		shutdownTelemetryProviders(a.telemetryProviders, a.shutdownTimeout),
-	)
-}
+	dbClosed := make(chan struct{})
+	go func() {
+		a.pool.Close()
+		close(dbClosed)
+	}()
 
-func shutdownTelemetryProviders(providers *telemetry.Providers, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-
-	if err := providers.Shutdown(ctx); err != nil {
-		return fmt.Errorf("shutdown telemetry: %w", err)
+	select {
+	case <-dbClosed:
+	case <-ctx.Done():
+		result = errors.Join(result, fmt.Errorf("close postgres pool: %w", ctx.Err()))
 	}
 
-	return nil
+	if err := a.telemetryProviders.Shutdown(ctx); err != nil {
+		result = errors.Join(result, fmt.Errorf("shutdown telemetry: %w", err))
+	}
+	return result
 }
