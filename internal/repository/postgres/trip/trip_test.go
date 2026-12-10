@@ -28,6 +28,7 @@ func (s *RepositorySuite) TestTripRepositoryCreateAndGet() {
 	got, err := s.tripRepo.GetTrip(t.Context(), testTrip.ID)
 	s.Require().NoError(err)
 	assertTripsEqual(t, testTrip, got)
+	s.Nil(got.LastPositionAt)
 }
 
 func (s *RepositorySuite) TestNewTripOnActiveDriver() {
@@ -47,12 +48,21 @@ func (s *RepositorySuite) TestTripRepositoryFinish() {
 	err := s.tripRepo.CreateTrip(t.Context(), testTrip)
 	s.Require().NoError(err)
 
+	positionAt := testTrip.StartedAt.Add(time.Minute)
+	s.Require().NoError(s.tripRepo.UpdateLastPositionAt(t.Context(), testTrip.ID, positionAt))
+	active, err := s.tripRepo.GetTrip(t.Context(), testTrip.ID)
+	s.Require().NoError(err)
+	s.Require().NotNil(active.LastPositionAt)
+	s.True(positionAt.Equal(*active.LastPositionAt))
+
 	at := time.Date(2026, time.November, 7, 10, 0, 0, 0, time.UTC)
 	testTrip.FinishedAt = &at
 	testTrip.Status = trip.TripStatusCompleted
 	got, err := s.tripRepo.FinishTrip(t.Context(), testTrip.ID, at)
 	s.Require().NoError(err)
 	assertTripsEqual(t, testTrip, got)
+	s.Require().NotNil(got.LastPositionAt)
+	s.True(positionAt.Equal(*got.LastPositionAt))
 }
 
 func (s *RepositorySuite) TestTripRepositoryFinishAlreadyCompleted() {

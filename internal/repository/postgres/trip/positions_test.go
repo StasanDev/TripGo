@@ -40,7 +40,6 @@ func (s *RepositorySuite) TestSavePositionUpdatesLastActivityAndRollsBackOnInser
 	s.Require().NoError(err)
 	assertLastPositionAt()
 
-	// Force the next INSERT to reuse an existing primary key after it updates the trip.
 	_, err = s.infra.Pool.Exec(ctx, `SELECT setval(pg_get_serial_sequence('trip_positions', 'id'), $1, false)`, saved.ID)
 	s.Require().NoError(err)
 	input.RecordedAt = latest.Add(time.Minute)

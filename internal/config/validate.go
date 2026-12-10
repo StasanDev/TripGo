@@ -3,7 +3,9 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -17,7 +19,15 @@ func (c *Config) validate() error {
 		c.DB.validate(),
 		c.Position.validate(),
 		c.Push.validate(),
+		c.Broker.validate(),
 	)
+}
+
+func (c BrokerConfig) validate() error {
+	if c.TripCommandsTopic == c.TripCommandsDLQTopic {
+		return fmt.Errorf("%s and %s must name different topics", envTripCommandsTopic, envTripCommandsDLQTopic)
+	}
+	return nil
 }
 
 func (c HttpConfig) validate() error {
@@ -58,12 +68,23 @@ func (c PositionConfig) validate() error {
 }
 
 func (c PushConfig) validate() error {
-	var urlErr error
-	endpoint, err := url.Parse(c.HttpUrl)
-	if err != nil || endpoint.Hostname() == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
-		urlErr = fmt.Errorf("%s must be set to an absolute HTTP or HTTPS URL", envPushHTTPURL)
+	var endpointErr error
+	switch c.Transport {
+	case PushTransportGRPC:
+		host, port, err := net.SplitHostPort(c.GrpcAddr)
+		portNumber, portErr := strconv.ParseUint(port, 10, 16)
+		if err != nil || strings.TrimSpace(host) == "" || portErr != nil || portNumber == 0 {
+			endpointErr = fmt.Errorf("%s must be a host:port address with a port in 1–65535", envPushGRPCAddr)
+		}
+	case PushTransportHTTP:
+		endpoint, err := url.Parse(c.HttpUrl)
+		if err != nil || endpoint.Hostname() == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
+			endpointErr = fmt.Errorf("%s must be set to an absolute HTTP or HTTPS URL", envPushHTTPURL)
+		}
+	default:
+		endpointErr = fmt.Errorf("%s must be %q or %q", envPushTransport, PushTransportGRPC, PushTransportHTTP)
 	}
-	return errors.Join(urlErr, validatePositiveDuration(envPushRequestTimeout, c.RequestTimeout))
+	return errors.Join(endpointErr, validatePositiveDuration(envPushRequestTimeout, c.RequestTimeout))
 }
 
 func validateLogLevel(value string) error {

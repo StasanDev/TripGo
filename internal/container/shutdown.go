@@ -9,18 +9,32 @@ import (
 func (a *App) Shutdown(ctx context.Context) error {
 	var result error
 
-	if err := a.server.Shutdown(ctx); err != nil {
+	a.positionStreams.Close()
+	commandsDone := make(chan error, 1)
+	go func() {
+		commandsDone <- a.stopTripCommands(ctx)
+	}()
+	grpcDone := make(chan error, 1)
+	go func() {
+		grpcDone <- a.shutdownGrpc(ctx)
+	}()
+
+	if err := a.httpServer.Shutdown(ctx); err != nil {
 		result = errors.Join(result, fmt.Errorf("shutdown HTTP server: %w", err))
-		if closeErr := a.server.Close(); closeErr != nil {
+		if closeErr := a.httpServer.Close(); closeErr != nil {
 			result = errors.Join(result, fmt.Errorf("force close HTTP server: %w", closeErr))
 		}
 	}
 
+	result = errors.Join(result, <-grpcDone, <-commandsDone)
+	a.kafkaProducer.Close()
 	a.scannerTicker.Stop()
 	if err := a.workerPool.Shutdown(ctx); err != nil {
 		result = errors.Join(result, fmt.Errorf("shutdown worker pool: %w", err))
 	}
-	a.pushClient.CloseIdleConnections()
+	if err := a.closePush(); err != nil {
+		result = errors.Join(result, fmt.Errorf("close Push client: %w", err))
+	}
 
 	dbClosed := make(chan struct{})
 	go func() {
@@ -38,4 +52,20 @@ func (a *App) Shutdown(ctx context.Context) error {
 		result = errors.Join(result, fmt.Errorf("shutdown telemetry: %w", err))
 	}
 	return result
+}
+
+func (a *App) shutdownGrpc(ctx context.Context) error {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		a.grpcServer.GracefulStop()
+	}()
+
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		go a.grpcServer.Stop()
+		return fmt.Errorf("shutdown gRPC server: %w", ctx.Err())
+	}
 }

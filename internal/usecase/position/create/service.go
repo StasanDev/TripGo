@@ -6,6 +6,7 @@ type Service struct {
 	txManager       txManager
 	pendingRequests pendingRequestCanceller
 	metrics         positionRecorder
+	publisher       positionPublisher
 }
 
 func NewService(
@@ -22,4 +23,9 @@ func NewService(
 		pendingRequests: pendingRequests,
 		metrics:         metrics,
 	}
+}
+
+func (s Service) WithPublisher(publisher positionPublisher) *Service {
+	s.publisher = publisher
+	return &s
 }

@@ -25,6 +25,14 @@ const (
 	envPositionWorkers         = "POSITION_WORKERS"
 	envPositionQueueSize       = "POSITION_QUEUE_SIZE"
 	envPositionScanBatchSize   = "POSITION_SCAN_BATCH_SIZE"
+	envPushTransport           = "PUSH_TRANSPORT"
 	envPushHTTPURL             = "PUSH_HTTP_URL"
+	envPushGRPCAddr            = "PUSH_GRPC_ADDR"
 	envPushRequestTimeout      = "PUSH_REQUEST_TIMEOUT" // #nosec G101 -- environment variable name, not a credential.
+	envGRPCAddr                = "GRPC_ADDR"
+	envBrokerBrokers           = "BROKER_BROKERS"
+	envTripEventsTopic         = "TRIP_EVENTS_TOPIC"
+	envTripCommandsTopic       = "TRIP_COMMANDS_TOPIC"
+	envTripCommandsDLQTopic    = "TRIP_COMMANDS_DLQ_TOPIC"
+	envConsumerGroup           = "CONSUMER_GROUP"
 )

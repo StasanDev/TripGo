@@ -16,6 +16,8 @@ type Config struct {
 	OTel            OTelConfig     `env-prefix:"OTEL_"`
 	Position        PositionConfig `env-prefix:"POSITION_"`
 	Push            PushConfig     `env-prefix:"PUSH_"`
+	Grpc            GRPCConfig     `env-prefix:"GRPC_"`
+	Broker          BrokerConfig
 }
 
 type HttpConfig struct {
@@ -51,9 +53,28 @@ type PositionConfig struct {
 	ScanBatchSize int           `env:"SCAN_BATCH_SIZE" env-default:"100"`
 }
 
+const (
+	PushTransportGRPC = "grpc"
+	PushTransportHTTP = "http"
+)
+
 type PushConfig struct {
-	HttpUrl        string        `env:"HTTP_URL"` // env-required true убрал ради понятной ошибки из validate
+	Transport      string        `env:"TRANSPORT" env-default:"grpc"`
+	HttpUrl        string        `env:"HTTP_URL"`
+	GrpcAddr       string        `env:"GRPC_ADDR"`
 	RequestTimeout time.Duration `env:"REQUEST_TIMEOUT" env-default:"1s"`
+}
+
+type GRPCConfig struct {
+	Addr string `env:"ADDR" env-required:"true"`
+}
+
+type BrokerConfig struct {
+	BrokerBrokers        string `env:"BROKER_BROKERS" env-required:"true"`
+	TripEventsTopic      string `env:"TRIP_EVENTS_TOPIC" env-required:"true"`
+	TripCommandsTopic    string `env:"TRIP_COMMANDS_TOPIC" env-required:"true"`
+	TripCommandsDLQTopic string `env:"TRIP_COMMANDS_DLQ_TOPIC" env-required:"true"`
+	ConsumerGroup        string `env:"CONSUMER_GROUP" env-required:"true"`
 }
 
 func LoadConfig() (*Config, error) {

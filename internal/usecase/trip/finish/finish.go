@@ -3,6 +3,7 @@ package finish
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -46,6 +47,12 @@ func (s *Service) FinishTrip(ctx context.Context, id uuid.UUID) (trip.Trip, erro
 
 	if s.recorder != nil {
 		s.recorder.Complete(ctx, tripOut.ID)
+	}
+	if err := s.producer.PublishTripCompleted(ctx, tripOut); err != nil {
+		s.logger.ErrorContext(ctx, "publish trip.completed failed",
+			slog.String("trip_id", tripOut.ID.String()),
+			slog.Any("error", err),
+		)
 	}
 	return tripOut, nil
 }

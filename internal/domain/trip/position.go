@@ -17,6 +17,12 @@ type TripPosition struct {
 	TripID uuid.UUID
 }
 
+type PositionFilter struct {
+	From  *time.Time
+	To    *time.Time
+	Limit int
+}
+
 func NewPosition(input TripPositionInput, tripID uuid.UUID) (TripPosition, error) {
 	if err := input.Validate(); err != nil {
 		return TripPosition{}, err

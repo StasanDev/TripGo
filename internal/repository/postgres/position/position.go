@@ -14,13 +14,14 @@ import (
 	repository "github.com/StasanDev/avitoLabs/internal/repository/postgres"
 )
 
-var queryPosCols = []string{
-	"id", "trip_id", "latitude", "longitude", "recorded_at",
-}
-
 const (
 	tripPositionsTable = "trip_positions"
+	recordedAtColumn   = "recorded_at"
 )
+
+var queryPosCols = []string{
+	"id", "trip_id", "latitude", "longitude", recordedAtColumn,
+}
 
 type PositionRepository struct {
 	pool         *pgxpool.Pool
@@ -61,16 +62,33 @@ func (r *PositionRepository) Create(ctx context.Context, pos trip.TripPosition) 
 }
 
 func (r *PositionRepository) Get(ctx context.Context, tripID uuid.UUID) ([]trip.TripPosition, error) {
+	return r.List(ctx, tripID, trip.PositionFilter{})
+}
+
+func (r *PositionRepository) List(ctx context.Context, tripID uuid.UUID, filter trip.PositionFilter) ([]trip.TripPosition, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.queryTimeout)
 	defer cancel()
 
-	query, args, err := sq.
+	statement := sq.
 		Select(queryPosCols...).
 		From(tripPositionsTable).
 		Where(sq.Eq{
 			"trip_id": tripID,
-		}).OrderBy("recorded_at", "id").
-		PlaceholderFormat(sq.Dollar).ToSql()
+		}).OrderBy(recordedAtColumn, "id")
+	if filter.From != nil {
+		from := filter.From.Truncate(time.Microsecond)
+		if from.Before(*filter.From) {
+			from = from.Add(time.Microsecond)
+		}
+		statement = statement.Where(sq.GtOrEq{recordedAtColumn: from})
+	}
+	if filter.To != nil {
+		statement = statement.Where(sq.LtOrEq{recordedAtColumn: filter.To.Truncate(time.Microsecond)})
+	}
+	if filter.Limit > 0 {
+		statement = statement.Limit(uint64(filter.Limit))
+	}
+	query, args, err := statement.PlaceholderFormat(sq.Dollar).ToSql()
 	if err != nil {
 		return []trip.TripPosition{}, fmt.Errorf("build get trip position list: %w", err)
 	}
