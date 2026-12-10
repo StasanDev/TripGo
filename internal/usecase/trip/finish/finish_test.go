@@ -3,6 +3,7 @@ package finish_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ type finishTestDependencies struct {
 	txManager         *MocktxManager
 	service           *finish.Service
 	recorder          *Mockrecorder
+	producer          *Mockproducer
 }
 
 func TestFinishTripSuccess(t *testing.T) {
@@ -64,6 +66,7 @@ func TestFinishTripSuccess(t *testing.T) {
 			return nil
 		})
 
+	deps.producer.EXPECT().PublishTripCompleted(gomock.Any(), gomock.Any()).Return(nil)
 	recorderCall := deps.recorder.EXPECT().
 		Complete(gomock.Any(), activeTrip.ID).
 		Do(func(_ context.Context, _ uuid.UUID) {
@@ -167,6 +170,7 @@ func newFinishTestDependencies(t *testing.T) *finishTestDependencies {
 	historyRepository := NewMocktripStatusHistoryRepository(ctrl)
 	txManager := NewMocktxManager(ctrl)
 	recorder := NewMockrecorder(ctrl)
+	producer := NewMockproducer(ctrl)
 
 	return &finishTestDependencies{
 		tripRepository:    tripRepository,
@@ -177,8 +181,11 @@ func newFinishTestDependencies(t *testing.T) *finishTestDependencies {
 			historyRepository,
 			txManager,
 			recorder,
+			producer,
+			slog.New(slog.DiscardHandler),
 		),
 		recorder: recorder,
+		producer: producer,
 	}
 }
 

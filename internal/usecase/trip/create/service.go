@@ -28,3 +28,8 @@ func NewService(
 		recorder:                    recorder,
 	}
 }
+
+func (s Service) WithoutRecorder() *Service {
+	s.recorder = nil
+	return &s
+}

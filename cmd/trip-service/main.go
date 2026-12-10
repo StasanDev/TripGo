@@ -44,10 +44,15 @@ func run() error {
 	}
 	logger.Info("app is built")
 
-	serverErrors := make(chan error, 1)
+	serverErrors := make(chan error, 2)
 	go func() {
 		logger.Info("starting HTTP server", slog.String("addr", cfg.Http.Addr))
-		serverErrors <- app.Run()
+		serverErrors <- app.RunHttp()
+	}()
+
+	go func() {
+		logger.Info("starting gRPC server", slog.String("addr", cfg.Grpc.Addr))
+		serverErrors <- app.RunGrpc()
 	}()
 
 	signalContext, stop := signal.NotifyContext(

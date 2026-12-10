@@ -30,4 +30,8 @@ type (
 		PositionSaved(ctx context.Context)
 		PositionRequestCancelled(ctx context.Context)
 	}
+
+	positionPublisher interface {
+		Publish(pos trip.TripPosition)
+	}
 )

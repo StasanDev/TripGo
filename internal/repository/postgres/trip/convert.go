@@ -14,7 +14,7 @@ func scanTrip(row pgx.Row) (trip.Trip, error) {
 	err := row.Scan(&tripOut.ID, &tripOut.UserID, &tripOut.DriverID,
 		&tripOut.StartPoint.Latitude, &tripOut.StartPoint.Longitude,
 		&tripOut.EndPoint.Latitude, &tripOut.EndPoint.Longitude,
-		&tripOut.Price, &tripOut.Status, &tripOut.StartedAt, &tripOut.FinishedAt)
+		&tripOut.Price, &tripOut.Status, &tripOut.StartedAt, &tripOut.FinishedAt, &tripOut.LastPositionAt)
 	if err != nil {
 		return trip.Trip{}, fmt.Errorf("scan trip: %w", err)
 	}

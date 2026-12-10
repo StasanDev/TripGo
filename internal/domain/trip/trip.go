@@ -25,10 +25,11 @@ type TripInput struct {
 
 type Trip struct {
 	TripInput
-	ID         uuid.UUID
-	Status     TripStatus
-	StartedAt  time.Time
-	FinishedAt *time.Time
+	ID             uuid.UUID
+	Status         TripStatus
+	StartedAt      time.Time
+	FinishedAt     *time.Time
+	LastPositionAt *time.Time
 }
 
 func NewTrip(input TripInput, id uuid.UUID, startedAt time.Time) (Trip, error) {
