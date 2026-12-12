@@ -35,8 +35,8 @@ func NewTripCompletedEvent(trip trip.Trip, eventID uuid.UUID, occurredAt time.Ti
 		UserID:     trip.UserID,
 		DriverID:   trip.DriverID,
 		Price:      trip.Price,
-		StartedAt:  trip.StartedAt,
-		FinishedAt: *trip.FinishedAt,
-		OccurredAt: occurredAt,
+		StartedAt:  trip.StartedAt.UTC(),
+		FinishedAt: trip.FinishedAt.UTC(),
+		OccurredAt: occurredAt.UTC(),
 	}, nil
 }
