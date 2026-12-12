@@ -12,6 +12,11 @@ POSITION_STALE_AFTER ?= 60s
 POSITION_WORKERS ?= 4
 POSITION_QUEUE_SIZE ?= 100
 POSITION_SCAN_BATCH_SIZE ?= 100
+TRIP_COMMANDS_DLQ_MAX_BYTES ?= 2097152
+BROKER_REQUEST_TIMEOUT ?= 3s
+CONSUMER_BATCH_TIMEOUT ?= 40s
+BROKER_RECOVERY_DELAY ?= 1s
+CONSUMER_LAG_TIMEOUT ?= 2s
 PUSH_TRANSPORT ?= grpc
 PUSH_REQUEST_TIMEOUT ?= 1s
 
@@ -50,7 +55,12 @@ export BROKER_BROKERS
 export TRIP_EVENTS_TOPIC
 export TRIP_COMMANDS_TOPIC
 export TRIP_COMMANDS_DLQ_TOPIC
+export TRIP_COMMANDS_DLQ_MAX_BYTES
 export CONSUMER_GROUP
+export BROKER_REQUEST_TIMEOUT
+export CONSUMER_BATCH_TIMEOUT
+export BROKER_RECOVERY_DELAY
+export CONSUMER_LAG_TIMEOUT
 
 GOOSE_DRIVER = postgres
 MIGRATIONS_DIR = migrations
@@ -59,7 +69,7 @@ OPENAPI_OUTPUT = internal/generated/api.gen.go
 OPENAPI_OPERATIONS = createTrip,getTrip,finishTrip,health,ready,createTripPosition,listTripPositions
 COVERAGE_FILE = coverage.out
 COVERAGE_PACKAGES = ./internal/domain/... ./internal/usecase/...
-INTEGRATION_PACKAGES = ./internal/repository/postgres/...
+INTEGRATION_PACKAGES = ./internal/repository/postgres/... ./internal/consumer/tripcommands
 SERVICE_VERSION ?= dev
 GO_LDFLAGS = -X main.serviceVersion=$(SERVICE_VERSION)
 
