@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -82,11 +81,11 @@ func BuildApp(
 	}
 	positionMetrics, err := telemetry.NewPositionMetrics(providers.Meter)
 	if err != nil {
-		return nil, errors.Join(err, shutdownTelemetryProviders(providers, cfg.ShutdownTimeout))
+		return nil, errors.Join(err, shutdownTelemetryProviders(ctx, providers, cfg.ShutdownTimeout))
 	}
 	messagingMetrics, err := telemetry.NewMessagingMetrics(providers.Meter)
 	if err != nil {
-		return nil, errors.Join(err, shutdownTelemetryProviders(providers, cfg.ShutdownTimeout))
+		return nil, errors.Join(err, shutdownTelemetryProviders(ctx, providers, cfg.ShutdownTimeout))
 	}
 
 	dbCtx, cancel := context.WithTimeout(ctx, cfg.DB.ConnectTimeout)
@@ -100,22 +99,18 @@ func BuildApp(
 	if err != nil {
 		return nil, errors.Join(
 			fmt.Errorf("failed to create postgres pool: %w", err),
-			shutdownTelemetryProviders(providers, cfg.ShutdownTimeout),
+			shutdownTelemetryProviders(ctx, providers, cfg.ShutdownTimeout),
 		)
 	}
 	logger.Info("connected to db")
 
-	var brokers []string
-	for address := range strings.SplitSeq(cfg.Broker.BrokerBrokers, ",") {
-		address = strings.TrimSpace(address)
-		if address != "" {
-			brokers = append(brokers, address)
-		}
-	}
-	kafkaProducer, err := kafka.NewProducerClient(brokers, providers.Meter, providers.Tracer, messagingMetrics)
+	kafkaProducer, err := kafka.NewProducerClient(
+		cfg.Broker.Addresses(), cfg.Broker.RequestTimeout,
+		providers.Meter, providers.Tracer, messagingMetrics,
+	)
 	if err != nil {
 		pool.Close()
-		return nil, errors.Join(err, shutdownTelemetryProviders(providers, cfg.ShutdownTimeout))
+		return nil, errors.Join(err, shutdownTelemetryProviders(ctx, providers, cfg.ShutdownTimeout))
 	}
 	tripPublisher := tripevents.NewPublisher(kafkaProducer, cfg.Broker.TripEventsTopic, messagingMetrics)
 
@@ -128,13 +123,16 @@ func BuildApp(
 	if err != nil {
 		kafkaProducer.Close()
 		pool.Close()
-		return nil, errors.Join(fmt.Errorf("create Push client: %w", err), shutdownTelemetryProviders(providers, cfg.ShutdownTimeout))
+		return nil, errors.Join(
+			fmt.Errorf("create Push client: %w", err),
+			shutdownTelemetryProviders(ctx, providers, cfg.ShutdownTimeout),
+		)
 	}
 	cleanup := func() error {
 		closeErr := closePush()
 		kafkaProducer.Close()
 		pool.Close()
-		return errors.Join(closeErr, shutdownTelemetryProviders(providers, cfg.ShutdownTimeout))
+		return errors.Join(closeErr, shutdownTelemetryProviders(ctx, providers, cfg.ShutdownTimeout))
 	}
 	workerPool := positions.NewPool(
 		logger,
@@ -222,12 +220,12 @@ func BuildApp(
 		return nil, errors.Join(fmt.Errorf("listen for gRPC on %s: %w", cfg.Grpc.Addr, err), cleanup())
 	}
 	kafkaConsumer, err := kafka.NewConsumerClient(
-		brokers, cfg.Broker.TripCommandsTopic, cfg.Broker.ConsumerGroup, providers.Meter, providers.Tracer,
+		cfg.Broker, providers.Meter, providers.Tracer,
 	)
 	if err != nil {
 		return nil, errors.Join(err, listener.Close(), cleanup())
 	}
-	lagRegistration, err := messagingMetrics.ObserveConsumerLag(kafkaConsumer.ConsumerLag)
+	lagRegistration, err := messagingMetrics.ObserveConsumerLag(cfg.Broker.LagTimeout, kafkaConsumer.ConsumerLag)
 	if err != nil {
 		kafkaConsumer.Close(ctx)
 		return nil, errors.Join(err, listener.Close(), cleanup())
@@ -235,7 +233,7 @@ func BuildApp(
 	commandHandler := tripcommands.NewHandler(
 		commandrepo.NewRepository(cfg.DB.QueryTimeout), txManager, createTripService.WithoutRecorder(), providers,
 	)
-	commandConsumer := tripcommands.NewConsumer(kafkaConsumer, commandHandler, cfg.Broker.TripCommandsDLQTopic, logger, messagingMetrics)
+	commandConsumer := tripcommands.NewConsumer(kafkaConsumer, commandHandler, cfg.Broker, logger, messagingMetrics)
 	stopTripCommands := startTripCommands(ctx, commandConsumer, kafkaConsumer)
 
 	scannerTicker := time.NewTicker(cfg.Position.CheckInterval)
@@ -258,8 +256,8 @@ func BuildApp(
 	}, nil
 }
 
-func shutdownTelemetryProviders(providers *telemetry.Providers, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+func shutdownTelemetryProviders(parent context.Context, providers *telemetry.Providers, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), timeout)
 	defer cancel()
 
 	if err := providers.Shutdown(ctx); err != nil {

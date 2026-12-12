@@ -70,11 +70,16 @@ type GRPCConfig struct {
 }
 
 type BrokerConfig struct {
-	BrokerBrokers        string `env:"BROKER_BROKERS" env-required:"true"`
-	TripEventsTopic      string `env:"TRIP_EVENTS_TOPIC" env-required:"true"`
-	TripCommandsTopic    string `env:"TRIP_COMMANDS_TOPIC" env-required:"true"`
-	TripCommandsDLQTopic string `env:"TRIP_COMMANDS_DLQ_TOPIC" env-required:"true"`
-	ConsumerGroup        string `env:"CONSUMER_GROUP" env-required:"true"`
+	BrokerBrokers        string        `env:"BROKER_BROKERS" env-required:"true"`
+	TripEventsTopic      string        `env:"TRIP_EVENTS_TOPIC" env-required:"true"`
+	TripCommandsTopic    string        `env:"TRIP_COMMANDS_TOPIC" env-required:"true"`
+	TripCommandsDLQTopic string        `env:"TRIP_COMMANDS_DLQ_TOPIC" env-required:"true"`
+	ConsumerGroup        string        `env:"CONSUMER_GROUP" env-required:"true"`
+	DLQMaxBytes          int32         `env:"TRIP_COMMANDS_DLQ_MAX_BYTES" env-default:"2097152"`
+	RequestTimeout       time.Duration `env:"BROKER_REQUEST_TIMEOUT" env-default:"3s"`
+	BatchTimeout         time.Duration `env:"CONSUMER_BATCH_TIMEOUT" env-default:"40s"`
+	RecoveryDelay        time.Duration `env:"BROKER_RECOVERY_DELAY" env-default:"1s"`
+	LagTimeout           time.Duration `env:"CONSUMER_LAG_TIMEOUT" env-default:"2s"`
 }
 
 func LoadConfig() (*Config, error) {

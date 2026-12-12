@@ -8,26 +8,37 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/StasanDev/avitoLabs/internal/config"
 )
 
 const (
-	pollBatchSize        = 16
-	partitionWorkers     = 4
-	batchTimeout         = 40 * time.Second
-	brokerRequestTimeout = 3 * time.Second
-	brokerRecoveryDelay  = time.Second
+	pollBatchSize    = 16
+	partitionWorkers = 4
 )
 
 type Consumer struct {
-	client   commandConsumer
-	handler  *Handler
-	dlqTopic string
-	logger   *slog.Logger
-	metrics  consumerMetrics
+	client  commandConsumer
+	handler *Handler
+	broker  config.BrokerConfig
+	logger  *slog.Logger
+	metrics consumerMetrics
 }
 
-func NewConsumer(client commandConsumer, handler *Handler, dlqTopic string, logger *slog.Logger, metrics consumerMetrics) *Consumer {
-	return &Consumer{client: client, handler: handler, dlqTopic: dlqTopic, logger: logger, metrics: metrics}
+func NewConsumer(
+	client commandConsumer,
+	handler *Handler,
+	broker config.BrokerConfig,
+	logger *slog.Logger,
+	metrics consumerMetrics,
+) *Consumer {
+	return &Consumer{
+		client:  client,
+		handler: handler,
+		broker:  broker,
+		logger:  logger,
+		metrics: metrics,
+	}
 }
 
 func (c *Consumer) Run(pollCtx, workCtx context.Context) {
@@ -40,13 +51,17 @@ func (c *Consumer) Run(pollCtx, workCtx context.Context) {
 
 		fetchErrors := fetches.Errors()
 		for _, failure := range fetchErrors {
-			c.logger.WarnContext(workCtx, "fetch trip commands failed",
-				slog.String("topic", failure.Topic), slog.Int("partition", int(failure.Partition)),
-				slog.Any("error", failure.Err))
+			c.logger.WarnContext(
+				workCtx,
+				"fetch trip commands failed",
+				slog.String("topic", failure.Topic),
+				slog.Int("partition", int(failure.Partition)),
+				slog.Any("error", failure.Err),
+			)
 		}
 		rewound := c.handleBatch(pollCtx, workCtx, fetches)
 		if rewound || len(fetchErrors) > 0 {
-			timer := time.NewTimer(brokerRecoveryDelay)
+			timer := time.NewTimer(c.broker.RecoveryDelay)
 			select {
 			case <-timer.C:
 			case <-pollCtx.Done():
@@ -58,7 +73,7 @@ func (c *Consumer) Run(pollCtx, workCtx context.Context) {
 
 func (c *Consumer) handleBatch(pollCtx, workCtx context.Context, fetches kgo.Fetches) bool {
 	defer c.client.AllowRebalance()
-	batchCtx, cancel := context.WithTimeout(workCtx, batchTimeout)
+	batchCtx, cancel := context.WithTimeout(workCtx, c.broker.BatchTimeout)
 	defer cancel()
 
 	partitions := make(map[int32][]*kgo.Record)
@@ -112,13 +127,18 @@ func (c *Consumer) handlePartition(pollCtx, batchCtx, workCtx context.Context, r
 	}
 	if processed > 0 {
 		last := records[processed-1]
-		commitCtx, cancel := context.WithTimeout(workCtx, brokerRequestTimeout)
+		commitCtx, cancel := context.WithTimeout(workCtx, c.broker.RequestTimeout)
 		err := c.client.Commit(commitCtx, last)
 		cancel()
 		if err != nil {
-			c.logger.ErrorContext(workCtx, "commit trip commands failed",
-				slog.String("topic", last.Topic), slog.Int("partition", int(last.Partition)),
-				slog.Int64("offset", last.Offset), slog.Any("error", err))
+			c.logger.ErrorContext(
+				workCtx,
+				"commit trip commands failed",
+				slog.String("topic", last.Topic),
+				slog.Int("partition", int(last.Partition)),
+				slog.Int64("offset", last.Offset),
+				slog.Any("error", err),
+			)
 			return records[0]
 		}
 	}
@@ -139,8 +159,11 @@ func (c *Consumer) handleRecord(ctx context.Context, record *kgo.Record) bool {
 	result, err := c.handler.Handle(ctx, record.Value)
 	if err == nil {
 		if result.Duplicate {
-			c.logger.InfoContext(ctx, "duplicate trip command", slog.String("trip_id", result.TripID.String()),
-				slog.Int("partition", int(record.Partition)), slog.Int64("offset", record.Offset))
+			c.logger.InfoContext(
+				ctx, "duplicate trip command",
+				slog.String("trip_id", result.TripID.String()),
+				slog.Int("partition", int(record.Partition)),
+				slog.Int64("offset", record.Offset))
 			c.metrics.AddCommandConsumed(ctx, "duplicate")
 		} else {
 			c.metrics.AddCommandConsumed(ctx, "ok")

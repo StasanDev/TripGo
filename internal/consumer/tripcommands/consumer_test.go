@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/mock/gomock"
 
+	"github.com/StasanDev/avitoLabs/internal/config"
 	"github.com/StasanDev/avitoLabs/internal/domain/trip"
 )
 
@@ -21,83 +23,41 @@ const (
 	dlqTopic      = "trip.commands.v1.dlq"
 )
 
-type commandStore struct {
-	processed map[uuid.UUID]uuid.UUID
-	created   []trip.Trip
-	recorded  []uuid.UUID
-}
+func expectCreate(ctrl *gomock.Controller, commandID, userID, driverID, tripID uuid.UUID, repeated bool) *Handler {
+	commands := NewMockcommandRepository(ctrl)
+	tx := NewMocktxManager(ctrl)
+	trips := NewMocktripCreator(ctrl)
+	recorder := NewMocktripRecorder(ctrl)
 
-func (s *commandStore) LockAndFindTrip(_ context.Context, id uuid.UUID) (uuid.UUID, bool, error) {
-	tripID, found := s.processed[id]
-	return tripID, found, nil
-}
-
-func (s *commandStore) Reserve(_ context.Context, commandID, tripID uuid.UUID) error {
-	s.processed[commandID] = tripID
-	return nil
-}
-
-func (s *commandStore) CreateTrip(_ context.Context, input trip.TripInput) (trip.Trip, bool, error) {
-	created, err := trip.NewTrip(input, uuid.New(), time.Now().UTC())
-	if err != nil {
-		return trip.Trip{}, false, err
+	count := 1
+	if repeated {
+		count++
 	}
-	s.created = append(s.created, created)
-	return created, false, nil
+	tx.EXPECT().Do(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, fn func(context.Context) error) error {
+		return fn(ctx)
+	}).Times(count)
+	input := trip.TripInput{
+		UserID: userID, DriverID: driverID, Price: 1450,
+		StartPoint: trip.Coordinates{Latitude: 59.9, Longitude: 30.3},
+		EndPoint:   trip.Coordinates{Latitude: 59.8, Longitude: 30.4},
+	}
+	recorded := recorder.EXPECT().Create(gomock.Any(), tripID)
+	gomock.InOrder(
+		commands.EXPECT().LockAndFindTrip(gomock.Any(), commandID).Return(uuid.Nil, false, nil),
+		trips.EXPECT().CreateTrip(gomock.Any(), input).Return(trip.Trip{ID: tripID}, false, nil),
+		commands.EXPECT().Reserve(gomock.Any(), commandID, tripID).Return(nil),
+		recorded,
+	)
+	if repeated {
+		commands.EXPECT().LockAndFindTrip(gomock.Any(), commandID).After(recorded).Return(tripID, true, nil)
+	}
+	return NewHandler(commands, tx, trips, recorder)
 }
 
-func (s *commandStore) Create(_ context.Context, id uuid.UUID) {
-	s.recorded = append(s.recorded, id)
-}
-
-type txStub struct{}
-
-func (txStub) Do(ctx context.Context, fn func(context.Context) error) error {
-	return fn(ctx)
-}
-
-type kafkaStub struct {
-	published []*kgo.Record
-	committed []*kgo.Record
-	calls     []string
-}
-
-func (*kafkaStub) Poll(context.Context, int) kgo.Fetches {
-	panic("unexpected poll")
-}
-
-func (s *kafkaStub) Commit(_ context.Context, records ...*kgo.Record) error {
-	s.committed = append(s.committed, records...)
-	s.calls = append(s.calls, "commit")
-	return nil
-}
-
-func (*kafkaStub) Rewind(map[string]map[int32]kgo.EpochOffset) {
-	panic("unexpected rewind")
-}
-
-func (*kafkaStub) AllowRebalance() {}
-
-func (*kafkaStub) ProcessSpan(record *kgo.Record) (context.Context, trace.Span) {
-	return record.Context, trace.SpanFromContext(record.Context)
-}
-
-func (s *kafkaStub) Produce(_ context.Context, record *kgo.Record) error {
-	s.published = append(s.published, record)
-	s.calls = append(s.calls, "publish")
-	return nil
-}
-
-type consumeMetricsStub struct{}
-
-func (consumeMetricsStub) AddCommandConsumed(context.Context, string) {}
-
-func (consumeMetricsStub) RecordConsumeDuration(context.Context, string, time.Duration) {}
-
-func commandPayload(t *testing.T, commandID, driverID uuid.UUID) []byte {
+func commandPayload(t *testing.T, commandID, userID, driverID uuid.UUID) []byte {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{
-		"command_id": commandID, "user_id": uuid.New(), "driver_id": driverID,
+		"command_id": commandID, "user_id": userID, "driver_id": driverID,
 		"start_point": map[string]float64{"latitude": 59.9, "longitude": 30.3},
 		"end_point":   map[string]float64{"latitude": 59.8, "longitude": 30.4},
 		"price":       1450,
@@ -107,49 +67,53 @@ func commandPayload(t *testing.T, commandID, driverID uuid.UUID) []byte {
 	return payload
 }
 
-func TestHandleCreatesTripOnceForRepeatedCommand(t *testing.T) {
-	store := &commandStore{processed: make(map[uuid.UUID]uuid.UUID)}
-	handler := NewHandler(store, txStub{}, store, store)
-	commandID, driverID := uuid.New(), uuid.New()
-	payload := commandPayload(t, commandID, driverID)
+func jsonHeaders() []kgo.RecordHeader {
+	return []kgo.RecordHeader{{Key: "content-type", Value: []byte("application/json")}}
+}
 
+func TestHandleCreatesTripOnceForRepeatedCommand(t *testing.T) {
+	commandID, userID, driverID, tripID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	handler := expectCreate(gomock.NewController(t), commandID, userID, driverID, tripID, true)
+	payload := commandPayload(t, commandID, userID, driverID)
 	first, err := handler.Handle(t.Context(), payload)
 	require.NoError(t, err)
-	assert.False(t, first.Duplicate)
-	require.Len(t, store.created, 1)
-	assert.Equal(t, driverID, store.created[0].DriverID)
-	assert.Equal(t, store.created[0].ID, first.TripID)
-	assert.Equal(t, first.TripID, store.processed[commandID])
-
+	assert.Equal(t, Result{TripID: tripID}, first)
 	again, err := handler.Handle(t.Context(), payload)
 	require.NoError(t, err)
-	assert.Equal(t, Result{TripID: first.TripID, Duplicate: true}, again)
-	assert.Len(t, store.created, 1)
-	assert.Equal(t, []uuid.UUID{first.TripID}, store.recorded)
+	assert.Equal(t, Result{TripID: tripID, Duplicate: true}, again)
 }
 
 func TestConsumerSendsMalformedCommandToDLQAndContinuesPartition(t *testing.T) {
-	store := &commandStore{processed: make(map[uuid.UUID]uuid.UUID)}
-	client := &kafkaStub{}
-	consumer := NewConsumer(client, NewHandler(store, txStub{}, store, store),
-		dlqTopic, slog.New(slog.DiscardHandler), consumeMetricsStub{})
-	commandID, driverID := uuid.New(), uuid.New()
+	ctrl := gomock.NewController(t)
+	client := NewMockcommandConsumer(ctrl)
+	metrics := NewMockconsumerMetrics(ctrl)
+	commandID, userID, driverID := uuid.New(), uuid.New(), uuid.New()
+	handler := expectCreate(ctrl, commandID, userID, driverID, uuid.New(), false)
+	cfg := config.BrokerConfig{TripCommandsDLQTopic: dlqTopic, BatchTimeout: time.Minute, RequestTimeout: time.Second}
+	consumer := NewConsumer(client, handler, cfg, slog.New(slog.DiscardHandler), metrics)
 	malformed := &kgo.Record{
 		Topic: commandsTopic, Key: []byte(driverID.String()), Value: []byte(`{"command_id":`),
 		Partition: 2, Offset: 41, Context: t.Context(),
-		Headers: []kgo.RecordHeader{{Key: "content-type", Value: []byte("application/json")}},
+		Headers: jsonHeaders(),
 	}
 	next := &kgo.Record{
-		Topic: commandsTopic, Key: malformed.Key, Value: commandPayload(t, commandID, driverID),
+		Topic: commandsTopic, Key: malformed.Key, Value: commandPayload(t, commandID, userID, driverID),
 		Partition: malformed.Partition, Offset: 42, Context: t.Context(),
 	}
-	fetches := kgo.Fetches{{Topics: []kgo.FetchTopic{{Topic: commandsTopic, Partitions: []kgo.FetchPartition{
-		{Partition: malformed.Partition, Records: []*kgo.Record{malformed, next}},
-	}}}}}
-
-	require.False(t, consumer.handleBatch(t.Context(), t.Context(), fetches))
-	require.Len(t, client.published, 1)
-	deadLetter := client.published[0]
+	var deadLetter *kgo.Record
+	gomock.InOrder(
+		client.EXPECT().ProcessSpan(malformed).Return(t.Context(), trace.SpanFromContext(t.Context())),
+		client.EXPECT().Produce(gomock.Any(), gomock.Any()).Do(func(_ context.Context, r *kgo.Record) { deadLetter = r }).Return(nil),
+		metrics.EXPECT().AddCommandConsumed(gomock.Any(), "dlq"),
+		metrics.EXPECT().RecordConsumeDuration(gomock.Any(), commandsTopic, gomock.Any()),
+		client.EXPECT().ProcessSpan(next).Return(t.Context(), trace.SpanFromContext(t.Context())),
+		metrics.EXPECT().AddCommandConsumed(gomock.Any(), "ok"),
+		metrics.EXPECT().RecordConsumeDuration(gomock.Any(), commandsTopic, gomock.Any()),
+		client.EXPECT().Commit(gomock.Any(), next).Return(nil),
+		client.EXPECT().AllowRebalance(),
+	)
+	require.False(t, consumer.handleBatch(t.Context(), t.Context(), batch(malformed, next)))
+	require.NotNil(t, deadLetter)
 	assert.Equal(t, dlqTopic, deadLetter.Topic)
 	assert.Equal(t, malformed.Key, deadLetter.Key)
 	assert.Equal(t, malformed.Value, deadLetter.Value)
@@ -166,9 +130,10 @@ func TestConsumerSendsMalformedCommandToDLQAndContinuesPartition(t *testing.T) {
 	assert.Equal(t, "41", headers["dlq.original_offset"])
 	_, err := time.Parse(time.RFC3339Nano, headers["dlq.occurred_at"])
 	require.NoError(t, err)
+}
 
-	require.Len(t, store.created, 1)
-	assert.Equal(t, store.created[0].ID, store.processed[commandID])
-	assert.Equal(t, []*kgo.Record{next}, client.committed)
-	assert.Equal(t, []string{"publish", "commit"}, client.calls)
+func batch(records ...*kgo.Record) kgo.Fetches {
+	return kgo.Fetches{{Topics: []kgo.FetchTopic{{Topic: commandsTopic, Partitions: []kgo.FetchPartition{
+		{Partition: records[0].Partition, Records: records},
+	}}}}}
 }

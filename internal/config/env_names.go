@@ -30,9 +30,14 @@ const (
 	envPushGRPCAddr            = "PUSH_GRPC_ADDR"
 	envPushRequestTimeout      = "PUSH_REQUEST_TIMEOUT" // #nosec G101 -- environment variable name, not a credential.
 	envGRPCAddr                = "GRPC_ADDR"
+	envDLQMaxBytes             = "TRIP_COMMANDS_DLQ_MAX_BYTES"
 	envBrokerBrokers           = "BROKER_BROKERS"
 	envTripEventsTopic         = "TRIP_EVENTS_TOPIC"
 	envTripCommandsTopic       = "TRIP_COMMANDS_TOPIC"
 	envTripCommandsDLQTopic    = "TRIP_COMMANDS_DLQ_TOPIC"
 	envConsumerGroup           = "CONSUMER_GROUP"
+	envBrokerRequestTimeout    = "BROKER_REQUEST_TIMEOUT"
+	envBrokerBatchTimeout      = "CONSUMER_BATCH_TIMEOUT"
+	envBrokerRecoveryDelay     = "BROKER_RECOVERY_DELAY"
+	envBrokerLagTimeout        = "CONSUMER_LAG_TIMEOUT"
 )

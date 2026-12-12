@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
+var bucketBoundaries = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10}
 type MessagingMetrics struct {
 	meter           metric.Meter
 	published       metric.Int64Counter
@@ -27,7 +28,7 @@ func NewMessagingMetrics(provider metric.MeterProvider) (*MessagingMetrics, erro
 	publishDuration, err := meter.Float64Histogram(
 		"messaging.publish.duration",
 		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10),
+		metric.WithExplicitBucketBoundaries(bucketBoundaries...),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create event publish duration histogram: %w", err)
@@ -39,7 +40,7 @@ func NewMessagingMetrics(provider metric.MeterProvider) (*MessagingMetrics, erro
 	consumeDuration, err := meter.Float64Histogram(
 		"messaging.consume.duration",
 		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10),
+		metric.WithExplicitBucketBoundaries(bucketBoundaries...),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create command consume duration histogram: %w", err)
@@ -77,9 +78,12 @@ func (m *MessagingMetrics) RecordConsumeDuration(ctx context.Context, destinatio
 	))
 }
 
-func (m *MessagingMetrics) ObserveConsumerLag(readLag func(context.Context) (int64, error)) (metric.Registration, error) {
+func (m *MessagingMetrics) ObserveConsumerLag(
+	timeout time.Duration,
+	readLag func(context.Context) (int64, error),
+) (metric.Registration, error) {
 	registration, err := m.meter.RegisterCallback(func(ctx context.Context, observer metric.Observer) error {
-		queryCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		queryCtx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		lag, err := readLag(queryCtx)
 		if err == nil {

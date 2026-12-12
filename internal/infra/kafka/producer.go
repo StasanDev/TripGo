@@ -23,6 +23,7 @@ type publishMetrics interface {
 
 func NewProducerClient(
 	brokers []string,
+	requestTimeout time.Duration,
 	meterProvider metric.MeterProvider,
 	tracerProvider trace.TracerProvider,
 	metrics publishMetrics,
@@ -42,7 +43,7 @@ func NewProducerClient(
 
 	client, err := kgo.NewClient(
 		kgo.SeedBrokers(brokers...),
-		kgo.RecordDeliveryTimeout(3*time.Second),
+		kgo.RecordDeliveryTimeout(requestTimeout),
 		kgo.WithHooks(kotelService.Hooks()...),
 	)
 	if err != nil {

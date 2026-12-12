@@ -48,8 +48,11 @@ func decodeCommand(payload []byte) (uuid.UUID, trip.TripInput, error) {
 		return uuid.Nil, trip.TripInput{}, err
 	}
 	return command.CommandID, trip.TripInput{
-		UserID: command.UserID, DriverID: command.DriverID,
-		StartPoint: start, EndPoint: end, Price: *command.Price,
+		UserID:     command.UserID,
+		DriverID:   command.DriverID,
+		StartPoint: start,
+		EndPoint:   end,
+		Price:      *command.Price,
 	}, nil
 }
 

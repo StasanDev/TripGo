@@ -3,7 +3,6 @@ package telemetry
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -14,10 +13,7 @@ func newMeterProvider(
 	ctx context.Context,
 	res *resource.Resource,
 ) (*sdkmetric.MeterProvider, error) {
-	exporter, err := otlpmetrichttp.New(
-		ctx,
-		otlpmetrichttp.WithTimeout(2*time.Second),
-	)
+	exporter, err := otlpmetrichttp.New(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("create OTLP metric exporter: %w", err)
 	}

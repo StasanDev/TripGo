@@ -63,7 +63,7 @@ func NewProviders(
 
 	meterProvider, err := newMeterProvider(ctx, res)
 	if err != nil {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), timeout)
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 		defer cancel()
 
 		return nil, errors.Join(
@@ -85,7 +85,7 @@ func NewProviders(
 	if err != nil {
 		return nil, errors.Join(
 			fmt.Errorf("create trips created counter: %w", err),
-			shutdownProviders(providers, timeout),
+			shutdownProviders(ctx, providers, timeout),
 		)
 	}
 
@@ -97,7 +97,7 @@ func NewProviders(
 	if err != nil {
 		return nil, errors.Join(
 			fmt.Errorf("create trips completed counter: %w", err),
-			shutdownProviders(providers, timeout),
+			shutdownProviders(ctx, providers, timeout),
 		)
 	}
 
@@ -113,8 +113,8 @@ func NewProviders(
 	return providers, nil
 }
 
-func shutdownProviders(providers *Providers, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+func shutdownProviders(ctx context.Context, providers *Providers, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 
 	return providers.Shutdown(ctx)

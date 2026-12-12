@@ -11,14 +11,17 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/StasanDev/avitoLabs/internal/config"
 )
 
 type Consumer struct {
-	client        *kgo.Client
-	admin         *kadm.Client
-	tracer        *kotel.Tracer
-	commandsTopic string
-	consumerGroup string
+	client         *kgo.Client
+	admin          *kadm.Client
+	tracer         *kotel.Tracer
+	commandsTopic  string
+	consumerGroup  string
+	requestTimeout time.Duration
 }
 
 type fetchTracer struct {
@@ -34,40 +37,40 @@ func (t fetchTracer) OnFetchRecordUnbuffered(record *kgo.Record, polled bool) {
 }
 
 func NewConsumerClient(
-	brokers []string,
-	commandsTopic string,
-	consumerGroup string,
+	cfg config.BrokerConfig,
 	meterProvider metric.MeterProvider,
 	tracerProvider trace.TracerProvider,
 ) (*Consumer, error) {
 	kafkaTracer := kotel.NewTracer(
 		kotel.TracerPropagator(otel.GetTextMapPropagator()),
 		kotel.TracerProvider(tracerProvider),
-		kotel.ConsumerGroup(consumerGroup),
+		kotel.ConsumerGroup(cfg.ConsumerGroup),
 	)
 	kafkaMeter := kotel.NewMeter(
 		kotel.MeterProvider(meterProvider),
 	)
 
 	client, err := kgo.NewClient(
-		kgo.SeedBrokers(brokers...),
+		kgo.SeedBrokers(cfg.Addresses()...),
 		kgo.WithHooks(fetchTracer{tracer: kafkaTracer}, kafkaMeter),
-		kgo.ConsumerGroup(consumerGroup),
-		kgo.ConsumeTopics(commandsTopic),
+		kgo.ConsumerGroup(cfg.ConsumerGroup),
+		kgo.ConsumeTopics(cfg.TripCommandsTopic),
 		kgo.DisableAutoCommit(),
+		kgo.ProducerBatchMaxBytes(cfg.DLQMaxBytes),
 		kgo.BlockRebalanceOnPoll(),
-		kgo.RecordDeliveryTimeout(3*time.Second),
+		kgo.RecordDeliveryTimeout(cfg.RequestTimeout),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create Kafka consumer: %w", err)
 	}
 
 	return &Consumer{
-		client:        client,
-		admin:         kadm.NewClient(client),
-		tracer:        kafkaTracer,
-		commandsTopic: commandsTopic,
-		consumerGroup: consumerGroup,
+		client:         client,
+		admin:          kadm.NewClient(client),
+		tracer:         kafkaTracer,
+		commandsTopic:  cfg.TripCommandsTopic,
+		consumerGroup:  cfg.ConsumerGroup,
+		requestTimeout: cfg.RequestTimeout,
 	}, nil
 }
 
@@ -121,7 +124,7 @@ func (c *Consumer) ConsumerLag(ctx context.Context) (int64, error) {
 
 func (c *Consumer) Close(ctx context.Context) {
 	c.client.AllowRebalance()
-	leaveCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	leaveCtx, cancel := context.WithTimeout(ctx, c.requestTimeout)
 	defer cancel()
 	_ = c.client.LeaveGroupContext(leaveCtx)
 	c.client.CloseAllowingRebalance()
