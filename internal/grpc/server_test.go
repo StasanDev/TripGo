@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -26,47 +27,23 @@ import (
 	tripget "github.com/StasanDev/avitoLabs/internal/grpc/trip/get"
 )
 
-type tripUseCases struct {
-	err      error
-	trip     trip.Trip
-	position trip.TripPosition
-
-	tripInput     trip.TripInput
-	positionInput trip.TripPositionInput
-	filter        trip.PositionFilter
-	tripID        uuid.UUID
-	called        bool
+//go:generate go tool mockgen -source ${GOFILE} -destination mocks_test.go -package ${GOPACKAGE}
+type tripUseCases interface {
+	CreateTrip(context.Context, trip.TripInput) (trip.Trip, bool, error)
+	GetTrip(context.Context, uuid.UUID) (trip.Trip, error)
+	FinishTrip(context.Context, uuid.UUID) (trip.Trip, error)
+	Create(context.Context, uuid.UUID, trip.TripPositionInput) (trip.TripPosition, error)
+	List(context.Context, uuid.UUID, trip.PositionFilter) ([]trip.TripPosition, error)
 }
 
-func (s *tripUseCases) CreateTrip(_ context.Context, input trip.TripInput) (trip.Trip, bool, error) {
-	s.tripInput, s.called = input, true
-	return s.trip, false, s.err
-}
-
-func (s *tripUseCases) GetTrip(_ context.Context, id uuid.UUID) (trip.Trip, error) {
-	s.tripID, s.called = id, true
-	return s.trip, s.err
-}
-
-func (s *tripUseCases) FinishTrip(_ context.Context, id uuid.UUID) (trip.Trip, error) {
-	s.tripID, s.called = id, true
-	return s.trip, s.err
-}
-
-func (s *tripUseCases) Create(_ context.Context, id uuid.UUID, input trip.TripPositionInput) (trip.TripPosition, error) {
-	s.tripID, s.positionInput, s.called = id, input, true
-	return s.position, s.err
-}
-
-func (s *tripUseCases) List(_ context.Context, id uuid.UUID, filter trip.PositionFilter) ([]trip.TripPosition, error) {
-	s.tripID, s.filter, s.called = id, filter, true
-	return []trip.TripPosition{s.position}, s.err
-}
-
-func newTripServer(stub *tripUseCases) *grpctransport.Server {
+func newTripServer(useCases tripUseCases) *grpctransport.Server {
 	logger := slog.New(slog.DiscardHandler)
-	return grpctransport.NewServer(tripcreate.NewHandler(stub, logger), tripget.NewHandler(stub, logger),
-		tripfinish.NewHandler(stub, logger), positioncreate.NewHandler(stub, logger), positionget.NewHandler(stub, logger), nil)
+	return grpctransport.NewServer(tripcreate.NewHandler(useCases, logger), tripget.NewHandler(useCases, logger),
+		tripfinish.NewHandler(useCases, logger), positioncreate.NewHandler(useCases, logger), positionget.NewHandler(useCases, logger), nil)
+}
+
+func coordinatesInput(lat, lon float64) *tripv1.CoordinatesInput {
+	return &tripv1.CoordinatesInput{Latitude: &lat, Longitude: &lon}
 }
 
 func TestTripServiceMethods(t *testing.T) {
@@ -97,25 +74,23 @@ func TestTripServiceMethods(t *testing.T) {
 	wantPosition := &tripv1.Position{Id: 42, TripId: tripID.String(), Coordinates: start, RecordedAt: timestamppb.New(recordedAt)}
 
 	methods := []struct {
-		name         string
-		call         func(context.Context, *grpctransport.Server, string) (proto.Message, error)
-		requestID    uuid.UUID
-		responseTrip trip.Trip
-		want         proto.Message
-		check        func(*testing.T, *tripUseCases)
+		name      string
+		call      func(context.Context, *grpctransport.Server, string) (proto.Message, error)
+		requestID uuid.UUID
+		want      proto.Message
+		expect    func(*MocktripUseCases, error)
 	}{
 		{
 			name: "CreateTrip",
 			call: func(ctx context.Context, s *grpctransport.Server, id string) (proto.Message, error) {
 				return s.CreateTrip(ctx, &tripv1.CreateTripRequest{
 					UserId: userID.String(), DriverId: id,
-					StartPoint: start, EndPoint: end, Price: 1450,
+					StartPoint: coordinatesInput(59.9, 30.3), EndPoint: coordinatesInput(59.8, 30.4), Price: proto.Int64(1450),
 				})
 			},
-			requestID: driverID, responseTrip: active, want: wantActive,
-			check: func(t *testing.T, stub *tripUseCases) {
-				t.Helper()
-				assert.Equal(t, input, stub.tripInput)
+			requestID: driverID, want: wantActive,
+			expect: func(m *MocktripUseCases, err error) {
+				m.EXPECT().CreateTrip(gomock.Any(), input).Return(active, false, err)
 			},
 		},
 		{
@@ -123,24 +98,29 @@ func TestTripServiceMethods(t *testing.T) {
 			call: func(ctx context.Context, s *grpctransport.Server, id string) (proto.Message, error) {
 				return s.GetTrip(ctx, &tripv1.GetTripRequest{TripId: id})
 			},
-			requestID: tripID, responseTrip: active, want: wantActive,
+			requestID: tripID, want: wantActive,
+			expect: func(m *MocktripUseCases, err error) {
+				m.EXPECT().GetTrip(gomock.Any(), tripID).Return(active, err)
+			},
 		},
 		{
 			name: "FinishTrip",
 			call: func(ctx context.Context, s *grpctransport.Server, id string) (proto.Message, error) {
 				return s.FinishTrip(ctx, &tripv1.FinishTripRequest{TripId: id})
 			},
-			requestID: tripID, responseTrip: completed, want: wantCompleted,
+			requestID: tripID, want: wantCompleted,
+			expect: func(m *MocktripUseCases, err error) {
+				m.EXPECT().FinishTrip(gomock.Any(), tripID).Return(completed, err)
+			},
 		},
 		{
 			name: "AddPosition",
 			call: func(ctx context.Context, s *grpctransport.Server, id string) (proto.Message, error) {
-				return s.AddPosition(ctx, &tripv1.AddPositionRequest{TripId: id, Coordinates: start, RecordedAt: timestamppb.New(recordedAt)})
+				return s.AddPosition(ctx, &tripv1.AddPositionRequest{TripId: id, Coordinates: coordinatesInput(59.9, 30.3), RecordedAt: timestamppb.New(recordedAt)})
 			},
 			requestID: tripID, want: wantPosition,
-			check: func(t *testing.T, stub *tripUseCases) {
-				t.Helper()
-				assert.Equal(t, positionInput, stub.positionInput)
+			expect: func(m *MocktripUseCases, err error) {
+				m.EXPECT().Create(gomock.Any(), tripID, positionInput).Return(storedPosition, err)
 			},
 		},
 		{
@@ -149,9 +129,8 @@ func TestTripServiceMethods(t *testing.T) {
 				return s.ListPositions(ctx, &tripv1.ListPositionsRequest{TripId: id, From: timestamppb.New(startedAt), Limit: 10})
 			},
 			requestID: tripID, want: &tripv1.ListPositionsResponse{Positions: []*tripv1.Position{wantPosition}},
-			check: func(t *testing.T, stub *tripUseCases) {
-				t.Helper()
-				assert.Equal(t, trip.PositionFilter{From: &startedAt, Limit: 10}, stub.filter)
+			expect: func(m *MocktripUseCases, err error) {
+				m.EXPECT().List(gomock.Any(), tripID, trip.PositionFilter{From: &startedAt, Limit: 10}).Return([]trip.TripPosition{storedPosition}, err)
 			},
 		},
 	}
@@ -164,6 +143,7 @@ func TestTripServiceMethods(t *testing.T) {
 		{"not_found", trip.ErrTripNotFound, codes.NotFound},
 		{"completed", trip.ErrTripCompleted, codes.FailedPrecondition},
 		{"driver_busy", trip.ErrDriverBusy, codes.AlreadyExists},
+		{"idempotency_conflict", trip.ErrIdempotencyConflict, codes.AlreadyExists},
 		{"internal", errors.New("repository failed"), codes.Internal},
 	}
 
@@ -171,32 +151,95 @@ func TestTripServiceMethods(t *testing.T) {
 		t.Run(method.name, func(t *testing.T) {
 			id := method.requestID.String()
 			t.Run("success", func(t *testing.T) {
-				stub := &tripUseCases{trip: method.responseTrip, position: storedPosition}
-				got, err := method.call(t.Context(), newTripServer(stub), id)
+				useCases := NewMocktripUseCases(gomock.NewController(t))
+				method.expect(useCases, nil)
+				got, err := method.call(t.Context(), newTripServer(useCases), id)
 				require.NoError(t, err)
 				assert.True(t, proto.Equal(method.want, got), "want %v, got %v", method.want, got)
-				assert.True(t, stub.called)
-				if method.requestID == tripID {
-					assert.Equal(t, tripID, stub.tripID)
-				}
-				if method.check != nil {
-					method.check(t, stub)
-				}
 			})
 			t.Run("invalid_uuid", func(t *testing.T) {
-				stub := &tripUseCases{}
-				_, err := method.call(t.Context(), newTripServer(stub), "not a UUID")
+				useCases := NewMocktripUseCases(gomock.NewController(t))
+				_, err := method.call(t.Context(), newTripServer(useCases), "not a UUID")
 				assert.Equal(t, codes.InvalidArgument, status.Code(err))
-				assert.False(t, stub.called)
 			})
 			for _, tc := range statusCases {
 				t.Run(tc.name, func(t *testing.T) {
-					stub := &tripUseCases{err: fmt.Errorf("use case: %w", tc.err)}
-					_, err := method.call(t.Context(), newTripServer(stub), id)
+					useCases := NewMocktripUseCases(gomock.NewController(t))
+					method.expect(useCases, fmt.Errorf("use case: %w", tc.err))
+					_, err := method.call(t.Context(), newTripServer(useCases), id)
 					assert.Equal(t, tc.code, status.Code(err))
-					assert.True(t, stub.called)
 				})
 			}
+		})
+	}
+}
+
+func roundTripProto(t *testing.T, req proto.Message) {
+	t.Helper()
+	data, err := proto.Marshal(req)
+	require.NoError(t, err)
+	proto.Reset(req)
+	require.NoError(t, proto.Unmarshal(data, req))
+}
+
+func TestCreateTripFieldPresence(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		omit func(*tripv1.CreateTripRequest)
+	}{
+		{"explicit zeros", nil},
+		{"price", func(r *tripv1.CreateTripRequest) { r.Price = nil }},
+		{"start_point.latitude", func(r *tripv1.CreateTripRequest) { r.StartPoint.Latitude = nil }},
+		{"start_point.longitude", func(r *tripv1.CreateTripRequest) { r.StartPoint.Longitude = nil }},
+		{"end_point.latitude", func(r *tripv1.CreateTripRequest) { r.EndPoint.Latitude = nil }},
+		{"end_point.longitude", func(r *tripv1.CreateTripRequest) { r.EndPoint.Longitude = nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			useCases := NewMocktripUseCases(gomock.NewController(t))
+			req := &tripv1.CreateTripRequest{
+				UserId: uuid.NewString(), DriverId: uuid.NewString(),
+				StartPoint: coordinatesInput(0, 0), EndPoint: coordinatesInput(0, 0), Price: proto.Int64(0),
+			}
+			if tc.omit != nil {
+				tc.omit(req)
+			} else {
+				input := trip.TripInput{UserID: uuid.MustParse(req.UserId), DriverID: uuid.MustParse(req.DriverId)}
+				require.NoError(t, input.Validate())
+				useCases.EXPECT().CreateTrip(gomock.Any(), input).Return(trip.Trip{TripInput: input}, false, nil)
+			}
+			roundTripProto(t, req)
+			_, err := newTripServer(useCases).CreateTrip(t.Context(), req)
+			if tc.omit != nil {
+				assert.Equal(t, codes.InvalidArgument, status.Code(err))
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestAddPositionFieldPresence(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		coords *tripv1.CoordinatesInput
+		want   codes.Code
+	}{
+		{"explicit zeros", coordinatesInput(0, 0), codes.OK},
+		{"missing latitude", &tripv1.CoordinatesInput{Longitude: proto.Float64(0)}, codes.InvalidArgument},
+		{"missing longitude", &tripv1.CoordinatesInput{Latitude: proto.Float64(0)}, codes.InvalidArgument},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			useCases := NewMocktripUseCases(gomock.NewController(t))
+			req := &tripv1.AddPositionRequest{
+				TripId: uuid.NewString(), Coordinates: tc.coords, RecordedAt: timestamppb.Now(),
+			}
+			roundTripProto(t, req)
+			if tc.want == codes.OK {
+				input := trip.TripPositionInput{RecordedAt: req.RecordedAt.AsTime()}
+				useCases.EXPECT().Create(gomock.Any(), uuid.MustParse(req.TripId), input).Return(trip.TripPosition{TripPositionInput: input}, nil)
+			}
+			_, err := newTripServer(useCases).AddPosition(t.Context(), req)
+			assert.Equal(t, tc.want, status.Code(err))
 		})
 	}
 }

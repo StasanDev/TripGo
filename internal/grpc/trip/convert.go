@@ -7,6 +7,7 @@ import (
 
 	"github.com/StasanDev/avitoLabs/internal/domain/trip"
 	tripv1 "github.com/StasanDev/avitoLabs/internal/generated/trip/v1"
+	"github.com/StasanDev/avitoLabs/internal/grpc/domainerror"
 )
 
 func ToProto(trip trip.Trip) *tripv1.Trip {
@@ -46,4 +47,17 @@ func parseTripStatus(status trip.TripStatus) tripv1.TripStatus {
 	default:
 		return tripv1.TripStatus_TRIP_STATUS_UNSPECIFIED
 	}
+}
+
+func CoordinatesFromProto(field string, value *tripv1.CoordinatesInput) (trip.Coordinates, error) {
+	if value == nil {
+		return trip.Coordinates{}, domainerror.InvalidRequest(field + " is required")
+	}
+	if value.Latitude == nil {
+		return trip.Coordinates{}, domainerror.InvalidRequest(field + ".latitude is required")
+	}
+	if value.Longitude == nil {
+		return trip.Coordinates{}, domainerror.InvalidRequest(field + ".longitude is required")
+	}
+	return trip.Coordinates{Latitude: value.GetLatitude(), Longitude: value.GetLongitude()}, nil
 }

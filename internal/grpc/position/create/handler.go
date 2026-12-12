@@ -12,6 +12,7 @@ import (
 	tripv1 "github.com/StasanDev/avitoLabs/internal/generated/trip/v1"
 	"github.com/StasanDev/avitoLabs/internal/grpc/domainerror"
 	"github.com/StasanDev/avitoLabs/internal/grpc/position"
+	grpctrip "github.com/StasanDev/avitoLabs/internal/grpc/trip"
 )
 
 type creator interface {
@@ -32,9 +33,9 @@ func (h *Handler) AddPosition(ctx context.Context, req *tripv1.AddPositionReques
 	if err != nil {
 		return nil, domainerror.InvalidRequest("invalid trip id")
 	}
-	coordinates := req.GetCoordinates()
-	if coordinates == nil {
-		return nil, domainerror.InvalidRequest("coordinates are required")
+	coordinates, err := grpctrip.CoordinatesFromProto("coordinates", req.GetCoordinates())
+	if err != nil {
+		return nil, err
 	}
 	recordedAt := req.GetRecordedAt()
 	if recordedAt == nil {
@@ -45,11 +46,8 @@ func (h *Handler) AddPosition(ctx context.Context, req *tripv1.AddPositionReques
 	}
 
 	pos, err := h.creator.Create(ctx, tripID, trip.TripPositionInput{
-		Coordinates: trip.Coordinates{
-			Latitude:  coordinates.GetLatitude(),
-			Longitude: coordinates.GetLongitude(),
-		},
-		RecordedAt: recordedAt.AsTime(),
+		Coordinates: coordinates,
+		RecordedAt:  recordedAt.AsTime(),
 	})
 	if err != nil {
 		rpcErr := domainerror.Problem(err)
