@@ -2,7 +2,6 @@ package positionstream
 
 import (
 	"context"
-	"errors"
 	"sync"
 
 	"github.com/google/uuid"
@@ -11,8 +10,6 @@ import (
 )
 
 const bufferSize = 32
-
-var ErrSlowSubscriber = errors.New("position stream buffer is full")
 
 type subscription struct {
 	updates chan trip.TripPosition
@@ -26,7 +23,9 @@ type Hub struct {
 }
 
 func NewHub() *Hub {
-	return &Hub{subscribers: make(map[uuid.UUID]map[*subscription]struct{})}
+	return &Hub{
+		subscribers: make(map[uuid.UUID]map[*subscription]struct{}),
+	}
 }
 
 func (h *Hub) Subscribe(ctx context.Context, tripID uuid.UUID) (<-chan trip.TripPosition, context.Context, func()) {
@@ -61,7 +60,7 @@ func (h *Hub) Publish(pos trip.TripPosition) {
 		case sub.updates <- pos:
 		default:
 			h.remove(pos.TripID, sub)
-			sub.cancel(ErrSlowSubscriber)
+			sub.cancel(trip.ErrSlowSubscriber)
 		}
 	}
 }

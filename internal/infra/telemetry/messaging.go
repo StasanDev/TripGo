@@ -10,6 +10,7 @@ import (
 )
 
 var bucketBoundaries = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10}
+
 type MessagingMetrics struct {
 	meter           metric.Meter
 	published       metric.Int64Counter
@@ -50,8 +51,12 @@ func NewMessagingMetrics(provider metric.MeterProvider) (*MessagingMetrics, erro
 		return nil, fmt.Errorf("create consumer lag gauge: %w", err)
 	}
 	return &MessagingMetrics{
-		meter: meter, published: published, publishDuration: publishDuration,
-		consumed: consumed, consumeDuration: consumeDuration, consumerLag: consumerLag,
+		meter:           meter,
+		published:       published,
+		publishDuration: publishDuration,
+		consumed:        consumed,
+		consumeDuration: consumeDuration,
+		consumerLag:     consumerLag,
 	}, nil
 }
 

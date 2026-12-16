@@ -15,10 +15,6 @@ import (
 	grpctrip "github.com/StasanDev/avitoLabs/internal/grpc/trip"
 )
 
-type creator interface {
-	Create(ctx context.Context, tripID uuid.UUID, input trip.TripPositionInput) (trip.TripPosition, error)
-}
-
 type Handler struct {
 	creator creator
 	logger  *slog.Logger

@@ -13,21 +13,20 @@ import (
 	tripv1 "github.com/StasanDev/avitoLabs/internal/generated/trip/v1"
 	"github.com/StasanDev/avitoLabs/internal/grpc/domainerror"
 	"github.com/StasanDev/avitoLabs/internal/grpc/position"
-	"github.com/StasanDev/avitoLabs/internal/infra/positionstream"
 )
-
-type tripGetter interface {
-	GetTrip(ctx context.Context, id uuid.UUID) (trip.Trip, error)
-}
 
 type Handler struct {
 	trips  tripGetter
-	hub    *positionstream.Hub
+	hub    positionSubscriber
 	logger *slog.Logger
 }
 
-func NewHandler(trips tripGetter, hub *positionstream.Hub, logger *slog.Logger) *Handler {
-	return &Handler{trips: trips, hub: hub, logger: logger}
+func NewHandler(trips tripGetter, hub positionSubscriber, logger *slog.Logger) *Handler {
+	return &Handler{
+		trips:  trips,
+		hub:    hub,
+		logger: logger,
+	}
 }
 
 func (h *Handler) WatchTripPositions(req *tripv1.WatchTripPositionsRequest, stream tripv1.TripService_WatchTripPositionsServer) error {
@@ -91,8 +90,8 @@ func endStatus(stream, subscription context.Context) error {
 	if err := stream.Err(); err != nil {
 		return status.FromContextError(err).Err()
 	}
-	if errors.Is(context.Cause(subscription), positionstream.ErrSlowSubscriber) {
-		return status.Error(codes.ResourceExhausted, positionstream.ErrSlowSubscriber.Error())
+	if errors.Is(context.Cause(subscription), trip.ErrSlowSubscriber) {
+		return status.Error(codes.ResourceExhausted, trip.ErrSlowSubscriber.Error())
 	}
 	return nil
 }

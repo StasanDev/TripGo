@@ -16,10 +16,6 @@ import (
 	"github.com/StasanDev/avitoLabs/internal/grpc/position"
 )
 
-type lister interface {
-	List(ctx context.Context, tripID uuid.UUID, filter trip.PositionFilter) ([]trip.TripPosition, error)
-}
-
 type Handler struct {
 	lister lister
 	logger *slog.Logger
