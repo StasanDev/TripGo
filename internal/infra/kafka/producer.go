@@ -13,8 +13,9 @@ import (
 )
 
 type Producer struct {
-	client  *kgo.Client
-	metrics publishMetrics
+	client         *kgo.Client
+	metrics        publishMetrics
+	requestTimeout time.Duration
 }
 
 type publishMetrics interface {
@@ -44,6 +45,7 @@ func NewProducerClient(
 	client, err := kgo.NewClient(
 		kgo.SeedBrokers(brokers...),
 		kgo.RecordDeliveryTimeout(requestTimeout),
+		kgo.AllowIdempotentProduceCancellation(),
 		kgo.WithHooks(kotelService.Hooks()...),
 	)
 	if err != nil {
@@ -51,12 +53,16 @@ func NewProducerClient(
 	}
 
 	return &Producer{
-		client:  client,
-		metrics: metrics,
+		client:         client,
+		metrics:        metrics,
+		requestTimeout: requestTimeout,
 	}, nil
 }
 
 func (p *Producer) Produce(ctx context.Context, record *kgo.Record) error {
+	ctx, cancel := context.WithTimeout(ctx, p.requestTimeout)
+	defer cancel()
+
 	startedAt := time.Now()
 	defer func() {
 		p.metrics.RecordPublishDuration(ctx, record.Topic, time.Since(startedAt))

@@ -59,6 +59,7 @@ func NewConsumerClient(
 		kgo.ProducerBatchMaxBytes(cfg.DLQMaxBytes),
 		kgo.BlockRebalanceOnPoll(),
 		kgo.RecordDeliveryTimeout(cfg.RequestTimeout),
+		kgo.AllowIdempotentProduceCancellation(),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create Kafka consumer: %w", err)
