@@ -184,3 +184,41 @@ func (mr *MockrecorderMockRecorder) Complete(ctx, tripID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Complete", reflect.TypeOf((*Mockrecorder)(nil).Complete), ctx, tripID)
 }
+
+// Mockproducer is a mock of producer interface.
+type Mockproducer struct {
+	ctrl     *gomock.Controller
+	recorder *MockproducerMockRecorder
+	isgomock struct{}
+}
+
+// MockproducerMockRecorder is the mock recorder for Mockproducer.
+type MockproducerMockRecorder struct {
+	mock *Mockproducer
+}
+
+// NewMockproducer creates a new mock instance.
+func NewMockproducer(ctrl *gomock.Controller) *Mockproducer {
+	mock := &Mockproducer{ctrl: ctrl}
+	mock.recorder = &MockproducerMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *Mockproducer) EXPECT() *MockproducerMockRecorder {
+	return m.recorder
+}
+
+// PublishTripCompleted mocks base method.
+func (m *Mockproducer) PublishTripCompleted(ctx context.Context, completedTrip trip.Trip) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PublishTripCompleted", ctx, completedTrip)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// PublishTripCompleted indicates an expected call of PublishTripCompleted.
+func (mr *MockproducerMockRecorder) PublishTripCompleted(ctx, completedTrip any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PublishTripCompleted", reflect.TypeOf((*Mockproducer)(nil).PublishTripCompleted), ctx, completedTrip)
+}

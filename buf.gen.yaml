@@ -1,0 +1,15 @@
+# https://buf.build/docs/configuration/v2/buf-gen-yaml/
+version: v2
+inputs:
+  - directory: .
+plugins:
+  - local: [go, tool, protoc-gen-go]
+    out: internal/generated
+    opt:
+      - paths=source_relative
+      - "Mpush/v1/push.proto=github.com/StasanDev/avitoLabs/internal/generated/push/v1;pushv1"
+  - local: [go, tool, protoc-gen-go-grpc]
+    out: internal/generated
+    opt:
+      - paths=source_relative
+      - "Mpush/v1/push.proto=github.com/StasanDev/avitoLabs/internal/generated/push/v1;pushv1"

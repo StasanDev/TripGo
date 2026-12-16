@@ -30,6 +30,9 @@ func (s *Service) Create(ctx context.Context, tripId uuid.UUID, input trip.TripP
 	if err != nil {
 		return trip.TripPosition{}, err
 	}
+	if s.publisher != nil {
+		s.publisher.Publish(posOut)
+	}
 	if s.pendingRequests.Cancel(tripId) {
 		s.metrics.PositionRequestCancelled(ctx)
 	}

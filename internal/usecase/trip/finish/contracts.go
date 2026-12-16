@@ -28,4 +28,8 @@ type (
 	recorder interface {
 		Complete(ctx context.Context, tripID uuid.UUID)
 	}
+
+	producer interface {
+		PublishTripCompleted(ctx context.Context, completedTrip trip.Trip) error
+	}
 )

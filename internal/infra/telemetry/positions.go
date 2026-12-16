@@ -45,7 +45,7 @@ func NewPositionMetrics(provider metric.MeterProvider) (*PositionMetrics, error)
 	m.duration, err = m.meter.Float64Histogram(
 		"tripgo.position_requests.duration",
 		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5),
+		metric.WithExplicitBucketBoundaries(bucketBoundaries...),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create position request duration histogram: %w", err)

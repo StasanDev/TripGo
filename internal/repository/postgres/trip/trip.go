@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,11 +19,13 @@ import (
 	repository "github.com/StasanDev/avitoLabs/internal/repository/postgres"
 )
 
-var queryTripCols = []string{
+var tripInsertCols = []string{
 	"id", "user_id", "driver_id", "start_latitude", "start_longitude",
 	"end_latitude", "end_longitude", "price", statusColumn,
 	"started_at", "finished_at",
 }
+
+var tripReadCols = append(slices.Clone(tripInsertCols), "last_position_at")
 
 const (
 	tripsTable              = "trips"
@@ -50,7 +53,7 @@ func (r *TripRepository) CreateTrip(ctx context.Context, tripInp trip.Trip) erro
 	defer cancel()
 
 	query, args, err := sq.
-		Insert(tripsTable).Columns(queryTripCols...).
+		Insert(tripsTable).Columns(tripInsertCols...).
 		Values(
 			tripInp.ID, tripInp.UserID, tripInp.DriverID,
 			tripInp.StartPoint.Latitude, tripInp.StartPoint.Longitude,
@@ -78,7 +81,7 @@ func (r *TripRepository) GetTrip(ctx context.Context, id uuid.UUID) (trip.Trip, 
 	defer cancel()
 
 	query, args, err := sq.
-		Select(queryTripCols...).From(tripsTable).
+		Select(tripReadCols...).From(tripsTable).
 		Where(sq.Eq{
 			"id": id,
 		}).PlaceholderFormat(sq.Dollar).ToSql()
@@ -108,7 +111,7 @@ func (r *TripRepository) FinishTrip(ctx context.Context, id uuid.UUID, at time.T
 	}).Where(sq.Eq{
 		"id":         id,
 		statusColumn: trip.TripStatusActive,
-	}).Suffix("RETURNING " + strings.Join(queryTripCols, ", ")).
+	}).Suffix("RETURNING " + strings.Join(tripReadCols, ", ")).
 		PlaceholderFormat(sq.Dollar).ToSql()
 	if err != nil {
 		return trip.Trip{}, fmt.Errorf("build finish trip: %w", err)

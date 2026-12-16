@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -19,8 +18,9 @@ import (
 var serviceVersion = "dev"
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	if err := run(); err != nil {
-		log.Printf("service failed: %v", err)
+		slog.Error("service failed", slog.Any("error", err))
 		os.Exit(1)
 	}
 }
@@ -36,6 +36,7 @@ func run() error {
 		return fmt.Errorf("create logger: %w", err)
 	}
 
+	slog.SetDefault(logger)
 	ctx := context.Background()
 
 	app, err := container.BuildApp(ctx, cfg, logger, serviceVersion)
@@ -44,10 +45,19 @@ func run() error {
 	}
 	logger.Info("app is built")
 
-	serverErrors := make(chan error, 1)
+	serverErrors := make(chan error, 2)
 	go func() {
 		logger.Info("starting HTTP server", slog.String("addr", cfg.Http.Addr))
-		serverErrors <- app.Run()
+		if err := app.RunHttp(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErrors <- fmt.Errorf("HTTP server: %w", err)
+		}
+	}()
+
+	go func() {
+		logger.Info("starting gRPC server", slog.String("addr", cfg.Grpc.Addr))
+		if err := app.RunGrpc(); err != nil {
+			serverErrors <- fmt.Errorf("gRPC server: %w", err)
+		}
 	}()
 
 	signalContext, stop := signal.NotifyContext(
@@ -59,10 +69,7 @@ func run() error {
 
 	var runErr error
 	select {
-	case err := <-serverErrors:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			runErr = fmt.Errorf("HTTP server: %w", err)
-		}
+	case runErr = <-serverErrors:
 	case <-signalContext.Done():
 	}
 
